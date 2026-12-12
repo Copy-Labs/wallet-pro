@@ -3,9 +3,7 @@
 **Last Updated: December 12, 2026**
 **Effective Date: December 12, 2026**
 
-> **Draft notice (remove before publishing):** Written for Wallet Pro's actual product model; not legal advice. A lawyer should review it, and this placeholder still needs a real value: `[JURISDICTION]`.
-
-Welcome to Wallet Pro. These Terms of Service ("Terms") govern your use of the Wallet Pro browser extension, website and related software (together, the "Service"). The Service is provided by **Copy-Labs** ("we", "us", "our").
+Welcome to Wallet Pro. These Terms of Service ("Terms") govern your use of the Wallet Pro browser extension, website and related software (together, the "Service"). The Service is provided by **Copy-Labs** ("we", "us", "our"), an independent project based in Lagos, Nigeria.
 
 **By installing or using Wallet Pro you agree to these Terms.** If you do not agree, do not use the Service.
 
@@ -132,7 +130,7 @@ You agree to contact us first at the address below and try to resolve any disput
 
 ## 14. Governing law
 
-These Terms are governed by the laws of **[JURISDICTION]**, without regard to conflict-of-law rules. The courts of **[JURISDICTION]** have exclusive jurisdiction over disputes, unless mandatory consumer law in your country gives you the right to sue in your local courts, in which case that right is preserved.
+These Terms are governed by the laws of the **Federal Republic of Nigeria**, without regard to conflict-of-law rules. The courts of **Lagos State, Nigeria** have exclusive jurisdiction over disputes, unless mandatory consumer law in your country gives you the right to sue in your local courts, in which case that right is preserved.
 
 If any provision is held unenforceable, the remaining provisions remain in effect. Our failure to enforce a provision is not a waiver. These Terms, together with the Privacy Policy, are the entire agreement between you and us regarding the Service.
 
