@@ -24,6 +24,8 @@ export interface DelegationInfo {
   delegate?: Address
   /** True when the code is exactly the 23-byte designator. */
   isDesignator: boolean
+  /** True when code starts with the designator prefix but is not a valid 23-byte designator (or delegates to the zero address). */
+  malformed?: boolean
 }
 
 /**
@@ -36,16 +38,25 @@ export function parseDelegationCode(code: Hex | undefined | null): DelegationInf
   if (!code || code === "0x") return { delegated: false, isDesignator: false }
 
   const normalized = code.toLowerCase()
-  const isDesignator = normalized.startsWith(EIP7702_DESIGNATOR_PREFIX)
-  if (!isDesignator) return { delegated: false, isDesignator: false }
+  const hasPrefix = normalized.startsWith(EIP7702_DESIGNATOR_PREFIX)
+  if (!hasPrefix) return { delegated: false, isDesignator: false }
 
-  // 0x + 3-byte magic + 20-byte address = 48 hex chars
-  if (normalized.length < 48) return { delegated: false, isDesignator: false }
+  // A valid designator is exactly 23 bytes: 0x + 3-byte magic + 20-byte
+  // address = 48 hex chars. Anything else with the prefix is malformed and
+  // must not be reported as a delegation.
+  if (normalized.length !== 48) {
+    return { delegated: false, isDesignator: false, malformed: true }
+  }
+
+  const delegate = `0x${normalized.slice(8, 48)}` as Address
+  if (delegate === "0x0000000000000000000000000000000000000000") {
+    return { delegated: false, isDesignator: true, malformed: true }
+  }
 
   return {
     delegated: true,
-    delegate: `0x${normalized.slice(8, 48)}` as Address,
-    isDesignator: normalized.length === 48
+    delegate,
+    isDesignator: true
   }
 }
 
@@ -107,6 +118,11 @@ export interface OperationSummary {
  * Recent smart-account operations for one chain, newest first.
  * Prepared-call ids stand in for the hash until an on-chain hash exists.
  */
+/** Transaction logs store Unix seconds; OperationSummary uses milliseconds. */
+export function toOperationTimestampMs(timestamp: number): number {
+  return timestamp < 100_000_000_000 ? timestamp * 1000 : timestamp
+}
+
 export function summarizeOperations(
   logs: TransactionLog[],
   chainId: number,
@@ -117,7 +133,9 @@ export function summarizeOperations(
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, limit)
     .map((log, index) => ({
-      id: String(log.id ?? log.userOpHash ?? log.hash ?? index),
+      id: String(
+        log.id ?? log.userOpHash ?? log.hash ?? `${log.timestamp}-${log.from}-${index}`
+      ),
       status: log.status,
       userOpHash: log.userOpHash,
       txHash: log.onChainTxHash ?? log.hash,
@@ -127,7 +145,7 @@ export function summarizeOperations(
       gasUsed: log.gasUsed,
       sponsored: Boolean(log.gasSponsorship),
       isUserOp: Boolean(log.isUserOpExecution || log.userOpHash),
-      timestamp: log.timestamp,
+      timestamp: toOperationTimestampMs(log.timestamp),
       error: log.errorMessage
     }))
 }

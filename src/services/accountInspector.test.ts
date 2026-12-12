@@ -2,7 +2,11 @@
 
 import { describe, expect, it } from "vitest"
 
-import { parseDelegationCode, summarizeOperations } from "~services/accountInspector"
+import {
+  parseDelegationCode,
+  summarizeOperations,
+  toOperationTimestampMs
+} from "~services/accountInspector"
 
 const DELEGATE = "0x1111111111111111111111111111111111111111"
 
@@ -36,15 +40,32 @@ describe("parseDelegationCode", () => {
     })
   })
 
-  it("flags designators with trailing bytes as non-canonical", () => {
+  it("treats trailing bytes after the prefix as malformed, not delegated", () => {
     const info = parseDelegationCode(`0xef0100${DELEGATE.slice(2)}deadbeef` as `0x${string}`)
-    expect(info.delegated).toBe(true)
-    expect(info.delegate).toBe(DELEGATE)
-    expect(info.isDesignator).toBe(false)
+    expect(info).toEqual({ delegated: false, isDesignator: false, malformed: true })
+  })
+
+  it("treats a zero-address designator as cleared delegation", () => {
+    const info = parseDelegationCode(
+      "0xef0100000000000000000000000000000000000000" as `0x${string}`
+    )
+    expect(info.delegated).toBe(false)
+    expect(info.malformed).toBe(true)
   })
 
   it("rejects a truncated designator", () => {
-    expect(parseDelegationCode("0xef01001111")).toEqual({ delegated: false, isDesignator: false })
+    expect(parseDelegationCode("0xef01001111")).toEqual({
+      delegated: false,
+      isDesignator: false,
+      malformed: true
+    })
+  })
+})
+
+describe("toOperationTimestampMs", () => {
+  it("converts Unix seconds to milliseconds and leaves milliseconds alone", () => {
+    expect(toOperationTimestampMs(1_700_000_000)).toBe(1_700_000_000_000)
+    expect(toOperationTimestampMs(1_700_000_000_000)).toBe(1_700_000_000_000)
   })
 })
 

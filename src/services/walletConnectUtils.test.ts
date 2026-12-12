@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildEip155Namespaces,
+  getSessionRequestError,
+  isWalletConnectConfigured,
   isWalletConnectUri,
   parseCaip10,
   parseChainId,
@@ -35,6 +37,29 @@ describe("parseChainId / parseCaip10", () => {
   it("parses CAIP-10 accounts", () => {
     expect(parseCaip10(`eip155:1:${ADDRESS}`)).toEqual({ chainId: 1, address: ADDRESS })
     expect(() => parseCaip10(`solana:1:${ADDRESS}`)).toThrow(/unsupported account/i)
+  })
+
+  it("rejects non-decimal or malformed chain ids", () => {
+    expect(() => parseChainId("eip155:0x1")).toThrow(/unsupported chain/i)
+    expect(() => parseChainId("eip155:1.5")).toThrow(/unsupported chain/i)
+    expect(() => parseChainId("eip155:")).toThrow(/unsupported chain/i)
+    expect(() => parseChainId("eip155:1:extra")).toThrow(/unsupported chain/i)
+    expect(() => parseCaip10("eip155:0x1:0x1234")).toThrow(/unsupported account/i)
+    expect(() => parseCaip10("eip155:1:not-an-address")).toThrow(/unsupported account/i)
+    expect(() => parseCaip10(`eip155:1:${ADDRESS}:extra`)).toThrow(/unsupported account/i)
+  })
+
+  it("guards the pairing URI check against non-strings", () => {
+    expect(isWalletConnectUri(undefined as unknown as string)).toBe(false)
+    expect(isWalletConnectUri(null as unknown as string)).toBe(false)
+  })
+})
+
+describe("isWalletConnectConfigured", () => {
+  it("reflects whether a project id is present", () => {
+    expect(isWalletConnectConfigured("project-123")).toBe(true)
+    expect(isWalletConnectConfigured("")).toBe(false)
+    expect(isWalletConnectConfigured(undefined)).toBe(false)
   })
 })
 
@@ -68,6 +93,72 @@ describe("buildEip155Namespaces", () => {
     )
     // No duplicates when the dApp already requested a default.
     expect(ns.eip155.events.filter((e) => e === "accountsChanged")).toHaveLength(1)
+  })
+})
+
+describe("buildEip155Namespaces filtering", () => {
+  it("drops unsupported methods and invalid chains, keeps supported ones", () => {
+    const ns = buildEip155Namespaces(
+      {
+        eip155: {
+          chains: ["eip155:1", "eip155:notanumber", "solana:mainnet"],
+          methods: ["personal_sign", "wallet_sendCalls", "eth_signMessage"],
+          events: ["chainChanged", "someRandomEvent"]
+        }
+      },
+      ADDRESS
+    )
+    expect(ns.eip155.chains).toEqual(["eip155:1"])
+    expect(ns.eip155.methods).toEqual(
+      expect.arrayContaining(["personal_sign", "eth_accounts", "eth_chainId", "wallet_switchEthereumChain"])
+    )
+    expect(ns.eip155.methods).not.toContain("wallet_sendCalls")
+    expect(ns.eip155.events).toEqual(expect.arrayContaining(["chainChanged", "accountsChanged"]))
+    expect(ns.eip155.events).not.toContain("someRandomEvent")
+  })
+
+  it("derives chains from accounts when chains are omitted", () => {
+    const ns = buildEip155Namespaces(
+      { eip155: { accounts: [`eip155:11155111:${ADDRESS}`] } },
+      ADDRESS
+    )
+    expect(ns.eip155.chains).toEqual(["eip155:11155111"])
+    expect(ns.eip155.accounts).toEqual([`eip155:11155111:${ADDRESS}`])
+  })
+
+  it("merges optional namespaces", () => {
+    const ns = buildEip155Namespaces(
+      { eip155: { chains: ["eip155:1"], methods: ["personal_sign"] } },
+      ADDRESS,
+      { eip155: { chains: ["eip155:11155111"], methods: ["eth_call"] } }
+    )
+    expect(ns.eip155.chains).toEqual(expect.arrayContaining(["eip155:1", "eip155:11155111"]))
+    expect(ns.eip155.methods).toEqual(expect.arrayContaining(["personal_sign", "eth_call"]))
+  })
+})
+
+describe("getSessionRequestError", () => {
+  const session = {
+    namespaces: {
+      eip155: {
+        chains: ["eip155:11155111"],
+        methods: ["eth_accounts", "personal_sign"],
+        accounts: [`eip155:11155111:${ADDRESS}`]
+      }
+    }
+  }
+
+  it("rejects missing sessions", () => {
+    expect(getSessionRequestError(undefined, 11155111, "eth_accounts")).toMatch(/not found/i)
+  })
+
+  it("rejects chains and methods outside the approved namespace", () => {
+    expect(getSessionRequestError(session, 1, "eth_accounts")).toMatch(/not part/i)
+    expect(getSessionRequestError(session, 11155111, "eth_sendTransaction")).toMatch(/not part/i)
+  })
+
+  it("allows requests inside the approved namespace", () => {
+    expect(getSessionRequestError(session, 11155111, "personal_sign")).toBeNull()
   })
 })
 

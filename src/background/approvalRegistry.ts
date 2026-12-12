@@ -52,6 +52,21 @@ export function isTrustedApprovalSender(
   return senderUrl.split(/[?#]/)[0] === approvalPageUrl
 }
 
+/**
+ * Only the extension's own pages (popup, options, settings tabs...) may use
+ * privileged runtime control surfaces such as WalletConnect pairing.
+ * `extensionRootUrl` is the extension origin with a trailing slash, e.g.
+ * derived from the approval page URL. Content scripts on web pages have the
+ * page URL as sender, so they are rejected.
+ */
+export function isExtensionPageSender(
+  senderUrl: string | undefined,
+  extensionRootUrl: string
+): boolean {
+  if (!senderUrl) return false
+  return senderUrl.startsWith(extensionRootUrl)
+}
+
 export class ApprovalRegistry {
   private entries = new Map<string, ApprovalEntry>()
 

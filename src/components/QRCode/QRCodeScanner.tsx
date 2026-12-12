@@ -1,6 +1,6 @@
 import { Button, Dialog, Flex } from "@radix-ui/themes"
 import { LucideScan } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { Scanner } from "@yudiel/react-qr-scanner"
 
@@ -11,16 +11,32 @@ import { logger } from "~utils/logger"
  */
 export default function QRCodeScanner({ callback }: { callback: (value: string) => void }) {
   const [open, setOpen] = useState(false)
+  const lastScan = useRef<{ value: string; at: number } | null>(null)
 
   const handleScan = (result: Array<{ rawValue?: string }>) => {
     const value = result?.[0]?.rawValue
     if (!value) return
+    // The scanner fires on every decoded frame; deliver each code once.
+    const now = Date.now()
+    if (
+      lastScan.current?.value === value &&
+      now - lastScan.current.at < 2000
+    ) {
+      return
+    }
+    lastScan.current = { value, at: now }
     callback(value)
     setOpen(false)
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) lastScan.current = null
+        setOpen(next)
+      }}
+    >
       <Dialog.Trigger>
         <Button variant={"soft"} radius={"large"} style={{ height: "100%" }}>
           <LucideScan />
