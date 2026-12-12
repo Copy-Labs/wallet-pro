@@ -1,0 +1,54 @@
+# Account Adapter
+
+The `AccountAdapter` interface (`src/services/account/accountAdapter.ts`) is the only place Wallet Pro touches a smart-account implementation. The rest of the wallet - approvals, signing flows, recovery UI, policy display - talks to this interface.
+
+Why: the account is the durable thing. Wallet Pro may be replaced or abandoned, but the account lives on-chain. Keeping the implementation behind an adapter means we can start with ZeroDev Kernel v3 and move to Safe (or another ERC-7579 account) without rewriting the wallet.
+
+## Surface
+
+| Group | Methods |
+| --- | --- |
+| Lifecycle | `describe`, `predictAddress`, `deploy` |
+| Admin | `getValidators`, `addPasskey`, `removeValidator` |
+| Session keys | `getSessionKeys`, `addSessionKey`, `revokeSessionKey` |
+| Guardians / recovery | `getGuardianConfig`, `setGuardianConfig`, `getRecovery`, `proposeRecovery`, `approveRecovery`, `pauseRecovery`, `cancelRecovery`, `executeRecovery` |
+| Signing | `signMessage`, `signTypedData`, `sendUserOperation`, `waitForUserOperation` |
+| Capabilities | `capabilities`, `supports` |
+
+`SignOptions` selects the authority: a session key, a passkey assertion, or a guardian approval. The adapter decides how each is encoded for its account implementation.
+
+## Capability matrix (expected)
+
+| Capability | Kernel v3 (MVP) | Safe + 7579 |
+| --- | --- | --- |
+| Passkey admin | Yes (WebAuthn validator) | Yes (WebAuthn signer module) |
+| Session keys | Yes (permission validator) | Yes (7579 session module) |
+| Session policies | Yes | Depends on module |
+| Guardian recovery | Yes (recovery plugin) | Yes (recovery modules) |
+| Timelocked upgrade | Implementation-dependent | Yes (Safe modules) |
+| Paymaster | Yes | Yes |
+| EIP-7702 | Optional execution accelerator | Optional |
+
+The matrix is a claim to verify during the Kernel spike, not a promise. `supports()` must tell the truth; the UI hides what an account cannot do.
+
+## Invariants
+
+1. **No key material crosses the adapter.** It never returns a private key or seed; signing happens inside.
+2. **Deterministic addresses.** `predictAddress` is stable for a given init config and chain.
+3. **On-chain authority.** Policy, guardians and timelocks are enforced by contracts, not by the extension. The UI can only explain and refuse.
+4. **Recovery parity.** On-chain recovery state maps 1:1 to `RecoveryProposal` in `src/services/recoveryPolicy.ts`; the off-chain machine is used to preview and validate before submitting.
+5. **Separate approval.** Every state-changing method is a distinct, user-approvable action; nothing batches an admin change with a transfer.
+6. **Errors are typed.** `AccountAdapterError` with a code the UI can translate.
+
+## Testing strategy
+
+- `MockAccountAdapter` (in-memory) for UI and policy tests.
+- Anvil fork tests for the Kernel implementation: deploy, session-key spend with a policy violation, passkey rotation, 2-of-3 recovery after the timelock, cancelled recovery.
+- Property tests: approvals never counted twice, recovery hash commitment cannot change, session keys are revoked after recovery.
+
+## Open questions
+
+- One session key with a rich policy, or several scoped keys? (Tracked in `plans/recovery-architecture.md`.)
+- Does the Kernel passkey validator expose the credential id on-chain, or only the P-256 public key?
+- Upgrade authority: passkey only, or passkey + guardians?
+- Paymaster: project-sponsored or user-funded?

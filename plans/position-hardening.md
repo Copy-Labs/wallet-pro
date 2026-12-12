@@ -50,7 +50,7 @@ Two target audiences, one product. This plan turns each position from "direction
 Follows `plans/recovery-architecture.md` (Kernel v3 behind an `AccountAdapter`, passkey admin, policy session key, guardian module, 48h timelock, C+D veto).
 
 ### P0 - Foundations
-- [ ] **`AccountAdapter` interface** (create account, sign userOp, passkey ops, module config, read on-chain state).
+- [x] **`AccountAdapter` interface** (`src/services/account/accountAdapter.ts`, rationale in `docs/account-adapter.md`): lifecycle, admin/validators, session keys, guardian recovery, signing/sending, capabilities, typed errors.
 - [x] **Recovery proposal state machine** as pure, tested logic: propose -> approve -> pause -> execute/cancel/expire, with hash commitment and 48h timelock (`src/services/recoveryPolicy.ts`, 15 tests).
 - [ ] Account-stack spike: Kernel v3 + passkey validator on a local anvil chain.
 - [ ] Passkey creation/verification (WebAuthn + P-256).

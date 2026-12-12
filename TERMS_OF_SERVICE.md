@@ -3,9 +3,9 @@
 **Last Updated: December 12, 2026**
 **Effective Date: December 12, 2026**
 
-> **Draft notice (remove before publishing):** Written for Wallet Pro's actual product model; not legal advice. A lawyer should review it, and these placeholders still need real values: `[LEGAL ENTITY]`, `[JURISDICTION]`, `[CONTACT ADDRESS]`.
+> **Draft notice (remove before publishing):** Written for Wallet Pro's actual product model; not legal advice. A lawyer should review it, and this placeholder still needs a real value: `[JURISDICTION]`.
 
-Welcome to Wallet Pro. These Terms of Service ("Terms") govern your use of the Wallet Pro browser extension, website and related software (together, the "Service"). The Service is provided by **[LEGAL ENTITY]** ("we", "us", "our").
+Welcome to Wallet Pro. These Terms of Service ("Terms") govern your use of the Wallet Pro browser extension, website and related software (together, the "Service"). The Service is provided by **Copy-Labs** ("we", "us", "our").
 
 **By installing or using Wallet Pro you agree to these Terms.** If you do not agree, do not use the Service.
 
@@ -142,7 +142,6 @@ If any provision is held unenforceable, the remaining provisions remain in effec
 
 - **Email:** walletpro.tree@gmail.com
 - **Repository:** https://github.com/Copy-Labs/wallet-pro
-- **Address:** [CONTACT ADDRESS] (or contact us by email)
 - **Privacy policy:** https://copy-labs.github.io/wallet-pro/privacy.html
 
 ---
