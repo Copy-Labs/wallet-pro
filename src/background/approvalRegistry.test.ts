@@ -7,6 +7,7 @@ import {
   ApprovalRegistry,
   createApprovalId,
   hashRequest,
+  isExtensionPageSender,
   isTrustedApprovalSender
 } from "~background/approvalRegistry"
 
@@ -29,6 +30,18 @@ describe("isTrustedApprovalSender", () => {
     expect(isTrustedApprovalSender(PAGE, PAGE)).toBe(true)
     expect(isTrustedApprovalSender("https://evil.example/approval.html", PAGE)).toBe(false)
     expect(isTrustedApprovalSender(undefined, PAGE)).toBe(false)
+  })
+})
+
+describe("isExtensionPageSender", () => {
+  const ROOT = "chrome-extension://abc/"
+
+  it("accepts extension pages but not web pages or other extensions", () => {
+    expect(isExtensionPageSender("chrome-extension://abc/popup.html", ROOT)).toBe(true)
+    expect(isExtensionPageSender("chrome-extension://abc/settings/connected.html", ROOT)).toBe(true)
+    expect(isExtensionPageSender("https://dapp.example/", ROOT)).toBe(false)
+    expect(isExtensionPageSender("chrome-extension://evil/popup.html", ROOT)).toBe(false)
+    expect(isExtensionPageSender(undefined, ROOT)).toBe(false)
   })
 })
 

@@ -18,6 +18,11 @@ interface ApprovalRequest {
   url?: string
   data?: any
   timestamp: number
+  walletConnect?: boolean
+  walletConnectName?: string
+  walletConnectChains?: string[]
+  walletConnectMethods?: string[]
+  walletConnectEvents?: string[]
   chainConfig?: {
     chainId: number
     chainName: string
@@ -200,6 +205,31 @@ function ApprovalPage() {
                     <li><Text size="2">Request approval for transactions</Text></li>
                   </ul>
                 </Box>
+                {request.walletConnect && (
+                  <Box>
+                    <Text size="2" weight="bold">
+                      WalletConnect session{request.walletConnectName ? ` for ${request.walletConnectName}` : ''}
+                    </Text>
+                    {!!request.walletConnectChains?.length && (
+                      <Text size="2" color="gray" style={{ wordBreak: 'break-all' }}>
+                        Chains: {request.walletConnectChains.join(', ')}
+                      </Text>
+                    )}
+                    {!!request.walletConnectMethods?.length && (
+                      <Text size="2" color="gray" style={{ wordBreak: 'break-all' }}>
+                        Methods: {request.walletConnectMethods.join(', ')}
+                      </Text>
+                    )}
+                    {!!request.walletConnectEvents?.length && (
+                      <Text size="2" color="gray" style={{ wordBreak: 'break-all' }}>
+                        Events: {request.walletConnectEvents.join(', ')}
+                      </Text>
+                    )}
+                    <Text size="1" color="gray">
+                      Signing and transaction requests still need your approval each time.
+                    </Text>
+                  </Box>
+                )}
               </Flex>
             </Card>
           )}

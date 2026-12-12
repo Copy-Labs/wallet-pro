@@ -44,6 +44,7 @@ import {
   APPROVAL_TTL_MS,
   ApprovalRegistry,
   createApprovalId,
+  isExtensionPageSender,
   isTrustedApprovalSender,
   type ApprovalRequest
 } from '~background/approvalRegistry'
@@ -66,6 +67,23 @@ interface Permission {
   parentCapability: string;
   caveats?: any[];
 }
+
+/**
+ * WalletConnect methods that do not operate on a specific chain, so they may
+ * run regardless of the session's requested chainId. Everything else must
+ * target the wallet's currently selected network (no silent switching).
+ */
+const WALLET_CONNECT_CHAIN_AGNOSTIC_METHODS = new Set([
+  'eth_accounts',
+  'eth_chainId',
+  'eth_requestAccounts',
+  'wallet_switchEthereumChain',
+  'wallet_addEthereumChain',
+  'wallet_getPermissions',
+  'wallet_revokePermissions',
+  'wallet_disconnectDapp',
+  'wallet_getInitialState'
+])
 
 /**
  * Provider Controller Class
@@ -120,6 +138,11 @@ export class Index {
     return browser.runtime.getURL('approval.html')
   }
 
+  private get extensionRootUrl(): string {
+    const page = this.approvalPageUrl
+    return page.slice(0, page.lastIndexOf('/') + 1)
+  }
+
   /**
    * Setup listener for approval traffic from the approval page
    */
@@ -132,14 +155,29 @@ export class Index {
       if (message?.type === 'wallet_getApprovalRequest') {
         return this.getApprovalRequest(message.id, sender)
       }
-      // WalletConnect control surface for the settings UI
-      if (message?.type === 'walletconnect_pair') {
-        return pairWalletConnect(message.uri)
-      }
-      if (message?.type === 'walletconnect_sessions') {
-        return Promise.resolve(getWalletConnectSessions())
-      }
-      if (message?.type === 'walletconnect_disconnect') {
+      // WalletConnect control surface for the settings UI. Only this
+      // extension's own pages may use it (never content scripts / web pages).
+      if (
+        message?.type === 'walletconnect_pair' ||
+        message?.type === 'walletconnect_sessions' ||
+        message?.type === 'walletconnect_disconnect'
+      ) {
+        if (!isExtensionPageSender(sender?.url, this.extensionRootUrl)) {
+          recordRequestEvent({
+            id: 'unknown',
+            origin: sender?.url ?? 'unknown',
+            method: message.type,
+            outcome: 'blocked',
+            reason: 'untrusted-sender'
+          }).catch(() => {})
+          throw new Error('Untrusted sender')
+        }
+        if (message.type === 'walletconnect_pair') {
+          return pairWalletConnect(message.uri)
+        }
+        if (message.type === 'walletconnect_sessions') {
+          return Promise.resolve(getWalletConnectSessions())
+        }
         return disconnectWalletConnectSession(message.topic)
       }
       return false
@@ -199,7 +237,10 @@ export class Index {
     recordRequestEvent({
       id: approval.request.id,
       origin: approval.request.origin ?? 'unknown',
-      method: approval.request.type,
+      method:
+        typeof approval.request.method === 'string'
+          ? approval.request.method
+          : approval.request.type,
       outcome: data.approved ? 'approved' : 'rejected'
     }).catch(() => {})
 
@@ -1293,27 +1334,69 @@ export class Index {
   async initWalletConnect(): Promise<void> {
     const configured = await initWalletConnectService({
       getActiveAddress: async () => (await getActiveAccount())?.address ?? null,
-      requestApproval: async ({ origin, url }) => {
+      isWalletLocked: async () => isWalletLocked(),
+      requestApproval: async ({ origin, url, name, chains, methods, events }) => {
+        // Defense in depth: never show a connect popup while locked.
+        if (await isWalletLocked()) return false
         try {
-          await this.showApprovalPopup('connect', { origin, url, walletConnect: true })
+          await this.showApprovalPopup('connect', {
+            origin,
+            url,
+            walletConnect: true,
+            walletConnectName: name,
+            walletConnectChains: chains,
+            walletConnectMethods: methods,
+            walletConnectEvents: events
+          })
           return true
         } catch {
           return false
         }
       },
+      onSessionApproved: async ({ origin, address }) => {
+        if (origin && origin !== 'WalletConnect') {
+          await this.saveConnection(origin, [address])
+        }
+      },
+      onSessionDeleted: async ({ origin }) => {
+        if (origin && origin !== 'WalletConnect') {
+          const { disconnectDApp } = await import('~services/connectedDApps')
+          await disconnectDApp(origin)
+        }
+      },
       handleRequest: async ({ origin, url, chainId, method, params }) => {
-        const selected = await getSelectedNetwork()
-        if (selected !== chainId) {
-          const chain = getChainById(chainId)
-          if (!chain) {
+        const context: RequestContext = { origin, url }
+        recordRequestEvent({
+          id: `wc_${crypto.randomUUID()}`,
+          origin,
+          method,
+          outcome: 'requested'
+        }).catch(() => {})
+
+        // Same locked-wallet gate as the injected pipeline (C1): public
+        // methods pass, connect/permission methods queue for unlock, other
+        // protected methods are rejected while locked.
+        await this.checkWalletLocked(method, context)
+
+        // Never switch networks silently on a dApp's say-so (C2). Chain-bound
+        // methods must target the currently selected network; switching is
+        // only possible via wallet_switchEthereumChain, which prompts.
+        if (!WALLET_CONNECT_CHAIN_AGNOSTIC_METHODS.has(method)) {
+          const selected = await getSelectedNetwork()
+          const currentChainId = selected ?? defaultChain.id
+          if (chainId !== currentChainId) {
             throw ethErrors.rpc.invalidParams({
-              message: `Unsupported chain: ${chainId}`
+              message: `Wallet is on chain ${currentChainId}, request targets chain ${chainId}. Use wallet_switchEthereumChain to switch.`
             })
           }
-          await saveSelectedNetwork(chainId)
-          await this.emitChainChanged(chainId)
         }
-        return this.handleRPCRequest({ method, params: params as unknown[] }, { origin, url })
+
+        const rpcParams = Array.isArray(params)
+          ? params
+          : params === undefined || params === null
+            ? []
+            : [params]
+        return this.handleRPCRequest({ method, params: rpcParams }, context)
       }
     })
 

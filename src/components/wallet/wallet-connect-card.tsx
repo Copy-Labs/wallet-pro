@@ -6,7 +6,10 @@ import { toast } from "sonner"
 import browser from "webextension-polyfill"
 
 import QRCodeScanner from "~components/QRCode/QRCodeScanner"
-import type { WalletConnectSessionSummary } from "~services/walletConnectUtils"
+import {
+  isWalletConnectConfigured,
+  type WalletConnectSessionSummary
+} from "~services/walletConnectUtils"
 import { logger } from "~utils/logger"
 
 /**
@@ -14,9 +17,11 @@ import { logger } from "~utils/logger"
  * handling live in the background (src/services/walletConnect.ts).
  */
 export function WalletConnectCard() {
+  const configured = isWalletConnectConfigured()
   const [uri, setUri] = useState("")
   const [sessions, setSessions] = useState<WalletConnectSessionSummary[]>([])
   const [busy, setBusy] = useState(false)
+  const [disconnectingTopic, setDisconnectingTopic] = useState<string | null>(null)
 
   const refresh = async () => {
     try {
@@ -29,6 +34,10 @@ export function WalletConnectCard() {
 
   useEffect(() => {
     refresh()
+    // Sessions approved via the popup while this page sits open should appear.
+    const onFocus = () => void refresh()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
   }, [])
 
   const pair = async () => {
@@ -37,7 +46,7 @@ export function WalletConnectCard() {
     try {
       await browser.runtime.sendMessage({ type: "walletconnect_pair", uri: uri.trim() })
       setUri("")
-      toast.success("Pairing requested")
+      toast.success("Pairing requested — approve the connection in the popup")
       await refresh()
     } catch (error: any) {
       toast.error(error?.message ?? "Failed to pair")
@@ -47,12 +56,15 @@ export function WalletConnectCard() {
   }
 
   const disconnect = async (topic: string) => {
+    setDisconnectingTopic(topic)
     try {
       await browser.runtime.sendMessage({ type: "walletconnect_disconnect", topic })
       await refresh()
       toast.success("Disconnected")
     } catch (error: any) {
       toast.error(error?.message ?? "Failed to disconnect")
+    } finally {
+      setDisconnectingTopic(null)
     }
   }
 
@@ -66,18 +78,24 @@ export function WalletConnectCard() {
         </Badge>
       </Flex>
 
-      <Flex gap="2" mb="3">
-        <TextField.Root
-          className="flex-1"
-          placeholder="Paste a WalletConnect URI (wc:...)"
-          value={uri}
-          onChange={(event) => setUri(event.target.value)}
-        />
-        <QRCodeScanner callback={(value) => setUri(value)} />
-        <Button onClick={pair} disabled={busy || !uri.trim()}>
-          Pair
-        </Button>
-      </Flex>
+      {configured ? (
+        <Flex gap="2" mb="3">
+          <TextField.Root
+            className="flex-1"
+            placeholder="Paste a WalletConnect URI (wc:...)"
+            value={uri}
+            onChange={(event) => setUri(event.target.value)}
+          />
+          <QRCodeScanner callback={(value) => setUri(value)} />
+          <Button onClick={pair} disabled={busy || !uri.trim()}>
+            Pair
+          </Button>
+        </Flex>
+      ) : (
+        <Text size="1" color="gray" as="div" mb="3">
+          WalletConnect is not configured in this build.
+        </Text>
+      )}
 
       {sessions.length === 0 ? (
         <Text size="1" color="gray">
@@ -94,11 +112,7 @@ export function WalletConnectCard() {
               gap="2"
             >
               <Flex align="center" gap="2" style={{ minWidth: 0 }}>
-                {session.icon ? (
-                  <img src={session.icon} alt="" className="w-5 h-5 rounded" />
-                ) : (
-                  <Link2 className="w-4 h-4 shrink-0" />
-                )}
+                <Link2 className="w-4 h-4 shrink-0" />
                 <div style={{ minWidth: 0 }}>
                   <Text size="2" className="truncate">{session.name}</Text>
                   <Text size="1" color="gray" as="div" className="truncate">
@@ -114,6 +128,7 @@ export function WalletConnectCard() {
                   variant="ghost"
                   size="1"
                   color="red"
+                  disabled={disconnectingTopic === session.topic}
                   onClick={() => disconnect(session.topic)}
                 >
                   <Unplug className="w-4 h-4" />

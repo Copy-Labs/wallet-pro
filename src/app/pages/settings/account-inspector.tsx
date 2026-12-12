@@ -111,7 +111,7 @@ export function AccountInspectorPage() {
                   <Badge variant="soft" color="gray">{chain.id}</Badge>
                 </Row>
                 <Row label="Balance">
-                  <Text size="2">{inspection ? `${inspection.balance} ETH` : "-"}</Text>
+                  <Text size="2">{inspection ? `${inspection.balance} ${chain.nativeCurrency.symbol}` : "-"}</Text>
                 </Row>
                 <Row label="Nonce">
                   <Text size="2">{inspection ? inspection.nonce : "-"}</Text>
@@ -120,8 +120,8 @@ export function AccountInspectorPage() {
                   <Text size="2">{inspection ? `${inspection.codeSize} bytes` : "-"}</Text>
                 </Row>
                 <Row label="Gas sponsorship">
-                  <Badge variant="soft" color={gasSponsored ? "green" : "gray"}>
-                    {gasSponsored ? "Configured" : "Not configured"}
+                  <Badge variant="soft" color={gasSponsored ? "green" : "gray"} title="A gas sponsorship policy is configured; individual operations are sponsored only when the policy accepts them">
+                    {gasSponsored ? "Policy configured" : "Not configured"}
                   </Badge>
                 </Row>
               </Card>
@@ -154,10 +154,11 @@ export function AccountInspectorPage() {
                   </Text>
                 )}
 
-                {inspection?.delegation.delegated && !inspection.delegation.isDesignator && (
+                {inspection?.delegation.malformed && (
                   <Callout.Root color="amber" size="1" mt="2">
                     <Callout.Text>
-                      The designator has trailing bytes beyond the standard 23-byte form.
+                      Code starts with the EIP-7702 designator prefix but is not a valid
+                      23-byte delegation designator.
                     </Callout.Text>
                   </Callout.Root>
                 )}
@@ -169,7 +170,7 @@ export function AccountInspectorPage() {
 
               <Card variant="surface">
                 <Flex align="center" justify="between" mb="2">
-                  <Text weight="bold" size="2">Smart account activity</Text>
+                  <Text weight="bold" size="2">Recent activity</Text>
                   <Badge variant="soft" color="gray">{operations.length}</Badge>
                 </Flex>
 
@@ -191,7 +192,7 @@ export function AccountInspectorPage() {
                           <StatusIcon status={op.status} />
                           <div style={{ minWidth: 0 }}>
                             <Text size="2" className="truncate">
-                              {op.value} ETH
+                              {op.value}
                               {op.to ? ` → ${op.to.slice(0, 8)}…${op.to.slice(-4)}` : ""}
                             </Text>
                             <Text size="1" color="gray" as="div" className="truncate">
@@ -206,7 +207,7 @@ export function AccountInspectorPage() {
                         </Flex>
                         <Flex align="center" gap="2" className="shrink-0">
                           {op.sponsored && (
-                            <Badge variant="soft" color="green" className="text-xs">⚡</Badge>
+                            <Badge variant="soft" color="green" className="text-xs" title="Gas sponsorship was requested for this operation">⚡</Badge>
                           )}
                           {op.isUserOp && (
                             <Badge variant="soft" color="gray" className="text-xs">AA</Badge>
