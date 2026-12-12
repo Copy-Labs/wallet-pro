@@ -62,6 +62,7 @@ We may share information with trusted third-party service providers who assist u
 - **CoinGecko**: For cryptocurrency price information.
 - **Ankr and Infura**: For additional RPC provider services.
 - **PostHog**: For analytics, only if you opt in.
+- **WalletConnect (Reown)**: Only when you choose to connect to a dApp through WalletConnect; the relay processes pairing and session messages.
 
 These providers are contractually obligated to maintain the confidentiality and security of your data.
 

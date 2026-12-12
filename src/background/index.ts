@@ -35,6 +35,12 @@ import type {Chain} from "viem";
 import {TransactionStatusMonitor} from "~services/transactionStatusMonitor";
 import { recordRequestEvent } from '~services/requestAudit';
 import {
+  initWalletConnect as initWalletConnectService,
+  pairWalletConnect,
+  getWalletConnectSessions,
+  disconnectWalletConnectSession
+} from '~services/walletConnect';
+import {
   APPROVAL_TTL_MS,
   ApprovalRegistry,
   createApprovalId,
@@ -125,6 +131,16 @@ export class Index {
       }
       if (message?.type === 'wallet_getApprovalRequest') {
         return this.getApprovalRequest(message.id, sender)
+      }
+      // WalletConnect control surface for the settings UI
+      if (message?.type === 'walletconnect_pair') {
+        return pairWalletConnect(message.uri)
+      }
+      if (message?.type === 'walletconnect_sessions') {
+        return Promise.resolve(getWalletConnectSessions())
+      }
+      if (message?.type === 'walletconnect_disconnect') {
+        return disconnectWalletConnectSession(message.topic)
       }
       return false
     })
@@ -1271,6 +1287,39 @@ export class Index {
     })
   }
 
+  /**
+   * Start WalletConnect (no-op without WXT_WALLETCONNECT_PROJECT_ID).
+   */
+  async initWalletConnect(): Promise<void> {
+    const configured = await initWalletConnectService({
+      getActiveAddress: async () => (await getActiveAccount())?.address ?? null,
+      requestApproval: async ({ origin, url }) => {
+        try {
+          await this.showApprovalPopup('connect', { origin, url, walletConnect: true })
+          return true
+        } catch {
+          return false
+        }
+      },
+      handleRequest: async ({ origin, url, chainId, method, params }) => {
+        const selected = await getSelectedNetwork()
+        if (selected !== chainId) {
+          const chain = getChainById(chainId)
+          if (!chain) {
+            throw ethErrors.rpc.invalidParams({
+              message: `Unsupported chain: ${chainId}`
+            })
+          }
+          await saveSelectedNetwork(chainId)
+          await this.emitChainChanged(chainId)
+        }
+        return this.handleRPCRequest({ method, params: params as unknown[] }, { origin, url })
+      }
+    })
+
+    if (configured) logger.debug('[Background] WalletConnect initialized')
+  }
+
   // ============================================
   // Helper Methods
   // ============================================
@@ -1508,6 +1557,10 @@ browser.alarms.onAlarm.addListener((alarm) => {
 })
 browser.runtime.onStartup.addListener(() => ensureAutoLockAlarm())
 browser.runtime.onInstalled.addListener(() => ensureAutoLockAlarm())
+
+controller
+  .initWalletConnect()
+  .catch((error) => logger.error('[Background] WalletConnect initialization failed:', error))
 
 logger.debug('[Background] Provider controller initialized with security features and network health monitoring')
 

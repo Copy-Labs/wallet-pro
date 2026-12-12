@@ -7,6 +7,7 @@ import { PageBody, PageContainer, PageHeader, PageHeading } from "~components/Pa
 import { getConnectedDApps, disconnectDApp, getDAppSecurityInfo } from "~services/connectedDApps"
 import type { ConnectedDApp, DAppSecurity } from "~types/dapp"
 import {DotSpacer} from "~components/DotSpacer";
+import { WalletConnectCard } from "~components/wallet/wallet-connect-card";
 
 export function ConnectedAppsPage() {
   const navigate = useNavigate()
@@ -86,6 +87,7 @@ export function ConnectedAppsPage() {
 
       <PageBody>
         <Flex direction={'column'} gap={'2'} px={'4'}>
+          <WalletConnectCard />
           {dApps.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-8 py-12 text-center">
               <Link2Off className="w-16 h-16 mb-4" />

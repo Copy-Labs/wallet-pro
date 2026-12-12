@@ -497,6 +497,22 @@ export function SettingsTab() {
             <ChevronRight className="w-4 h-4" />
           </Flex>
         </Card>
+
+        <Card
+          onClick={() => navigate('/settings/inspector')}
+          variant="surface"
+          className="w-full justify-between"
+        >
+          <Flex align={'center'} justify={'between'}>
+            <Flex align={'center'} gap={'2'}>
+              <Text color={'gray'}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><circle cx="116" cy="116" r="84" opacity="0.2"></circle><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,116a76,76,0,1,1,76,76A76.08,76.08,0,0,1,40,116Z"></path></svg>
+              </Text>
+              <Text color={'gray'} size={'2'}>Account Inspector</Text>
+            </Flex>
+            <ChevronRight className="w-4 h-4" />
+          </Flex>
+        </Card>
       </div>
 
 

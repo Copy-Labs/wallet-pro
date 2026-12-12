@@ -60,7 +60,7 @@ Blockchain transactions are **irreversible**. You acknowledge and accept the ris
 
 ## 5. Third-party services
 
-Wallet Pro interacts with third parties, including RPC and infrastructure providers (Alchemy, Ankr, Infura), a Cloudflare-hosted RPC proxy, blockchain explorers (BlockScout), price data (CoinGecko), and optional analytics (PostHog, only if you opt in). Their terms and privacy policies apply to their services. We are not responsible for their availability, accuracy, security or conduct.
+Wallet Pro interacts with third parties, including RPC and infrastructure providers (Alchemy, Ankr, Infura), a Cloudflare-hosted RPC proxy, blockchain explorers (BlockScout), price data (CoinGecko), optional analytics (PostHog, only if you opt in), and WalletConnect (Reown) when you choose to connect through it. Their terms and privacy policies apply to their services. We are not responsible for their availability, accuracy, security or conduct.
 
 You are also interacting with **dApps and smart contracts written by others**. We do not endorse, audit or control them.
 
