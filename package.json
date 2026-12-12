@@ -21,7 +21,8 @@
     "dev:web": "vite --config vite.web.config.ts",
     "build:web": "vite build --config vite.web.config.ts",
     "site:build": "node scripts/build-site.mjs",
-    "privacy:sync": "node scripts/sync-privacy.mjs && node scripts/build-site.mjs"
+    "privacy:sync": "node scripts/sync-privacy.mjs && node scripts/build-site.mjs",
+    "test:spike": "KERNEL_SPIKE=1 vitest run src/services/account/kernel.spike.test.ts"
   },
   "dependencies": {
     "@aa-sdk/core": "^4.78.0",
@@ -40,6 +41,8 @@
     "@walletconnect/core": "^2.26.1",
     "@walletconnect/utils": "^2.26.1",
     "@yudiel/react-qr-scanner": "^2.6.0",
+    "@zerodev/ecdsa-validator": "^5.4.9",
+    "@zerodev/sdk": "^5.5.12",
     "autoprefixer": "^10.4.21",
     "axios": "^1.22.0",
     "bip39": "^3.1.0",

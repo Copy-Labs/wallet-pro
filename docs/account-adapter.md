@@ -52,3 +52,22 @@ The matrix is a claim to verify during the Kernel spike, not a promise. `support
 - Does the Kernel passkey validator expose the credential id on-chain, or only the P-256 public key?
 - Upgrade authority: passkey only, or passkey + guardians?
 - Paymaster: project-sponsored or user-funded?
+
+## Spike results (Kernel v3)
+
+Run with `pnpm test:spike` (needs `anvil`; forks Sepolia over a public RPC).
+
+Proven on a real EVM:
+
+- Deterministic counterfactual address prediction from the owner + validator + index.
+- Deployment through the Kernel factory (direct factory call, no bundler needed for the deploy).
+- The ECDSA sudo validator validates an ERC-1271 signature produced by the account (`eth_sign`-style message hashing verified with `publicClient.verifyMessage`).
+
+Not yet exercised, and the honest gaps before Phase A is done:
+
+- **Passkey validator** - needs a WebAuthn ceremony (browser or a virtual authenticator), not the ECDSA owner.
+- **Session-key (permission) validator** with an on-chain spending policy.
+- **UserOperation path** through the EntryPoint (the spike deployed the account directly; no bundler/paymaster round-trip).
+- **Guardian recovery module** on-chain.
+
+The spike confirms the account stack is viable; it does not yet prove the passkey or recovery flows.
