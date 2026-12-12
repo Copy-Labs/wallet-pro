@@ -98,3 +98,7 @@ The extension requests `storage`, `unlimitedStorage`, `activeTab`, `scripting`, 
 - [ROADMAP.md](ROADMAP.md) - product vision and milestones
 - [plans/](plans/) - remediation checklist and technical specifications
 - [docs/archive/](docs/archive/) - historical implementation notes
+
+## License
+
+MIT - see [LICENSE](LICENSE). The Wallet Pro name and logo are not covered by the code licence.

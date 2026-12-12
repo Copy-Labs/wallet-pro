@@ -2,13 +2,13 @@
  * Builds the public GitHub Pages site:
  *   site/index.html    - small landing page
  *   site/privacy.html  - rendered from PRIVACY_POLICY.md (single source of truth)
+ *   site/terms.html    - rendered from TERMS_OF_SERVICE.md
  *
  * Run with: node scripts/build-site.mjs
  */
 import fs from "node:fs"
 import path from "node:path"
 
-const SOURCE = path.resolve("PRIVACY_POLICY.md")
 const OUT_DIR = path.resolve("site")
 
 function escapeHtml(text) {
@@ -120,8 +120,15 @@ const page = (title, body) => `<!doctype html>
 
 fs.mkdirSync(OUT_DIR, { recursive: true })
 
-const policy = fs.readFileSync(SOURCE, "utf8")
-fs.writeFileSync(path.join(OUT_DIR, "privacy.html"), page("Wallet Pro Privacy Policy", markdownToHtml(policy)))
+const docs = [
+  { source: "PRIVACY_POLICY.md", output: "privacy.html", title: "Wallet Pro Privacy Policy" },
+  { source: "TERMS_OF_SERVICE.md", output: "terms.html", title: "Wallet Pro Terms of Service" }
+]
+
+for (const doc of docs) {
+  const markdown = fs.readFileSync(path.resolve(doc.source), "utf8")
+  fs.writeFileSync(path.join(OUT_DIR, doc.output), page(doc.title, markdownToHtml(markdown)))
+}
 
 fs.writeFileSync(
   path.join(OUT_DIR, "index.html"),
@@ -131,10 +138,11 @@ fs.writeFileSync(
      <p>An open Ethereum wallet for developers and testers.</p>
      <ul>
        <li><a href="./privacy.html">Privacy policy</a></li>
+       <li><a href="./terms.html">Terms of service</a></li>
        <li><a href="https://github.com/Copy-Labs/wallet-pro">Source code</a></li>
        <li><a href="https://github.com/Copy-Labs/wallet-pro/issues">Report an issue</a></li>
      </ul>`
   )
 )
 
-console.log("wrote site/index.html and site/privacy.html")
+console.log("wrote site/index.html, site/privacy.html and site/terms.html")

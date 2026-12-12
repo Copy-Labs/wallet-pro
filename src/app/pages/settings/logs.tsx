@@ -11,6 +11,7 @@ import {
 import { BottomNavigation } from "~app/components/navigation"
 
 import { TransactionLogger, type TransactionLog } from "~/services/transactionLogger"
+import { clearRequestEvents, getRequestEvents, type RequestAuditEntry } from "~/services/requestAudit"
 import { formatAddress, formatBalance } from "~/utils"
 import { toast } from "sonner"
 import { getActiveAccount } from "~services/wallet"
@@ -21,10 +22,12 @@ export function SettingsLogsPage() {
   const [logs, setLogs] = useState<TransactionLog[]>([])
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState<{total: number, success: number, failed: number, pending: number} | null>(null)
+  const [auditEvents, setAuditEvents] = useState<RequestAuditEntry[]>([])
 
   useEffect(() => {
     loadLogs()
     loadStats()
+    loadAudit()
   }, [])
 
   const loadLogs = async () => {
@@ -56,6 +59,36 @@ export function SettingsLogsPage() {
       })
     } catch (error) {
       logger.error('Failed to load log stats:', error)
+    }
+  }
+
+  const loadAudit = async () => {
+    try {
+      setAuditEvents(await getRequestEvents())
+    } catch (error) {
+      logger.error('Failed to load request audit:', error)
+    }
+  }
+
+  const clearAudit = async () => {
+    if (!confirm('Clear the request audit trail?')) return
+    try {
+      await clearRequestEvents()
+      await loadAudit()
+      toast.success('Request audit cleared')
+    } catch (error) {
+      logger.error('Failed to clear request audit:', error)
+      toast.error('Failed to clear request audit')
+    }
+  }
+
+  const outcomeColor = (outcome: RequestAuditEntry['outcome']) => {
+    switch (outcome) {
+      case 'approved': return 'green'
+      case 'rejected': return 'red'
+      case 'blocked': return 'red'
+      case 'expired': return 'gray'
+      default: return 'amber'
     }
   }
 
@@ -266,6 +299,50 @@ export function SettingsLogsPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Provider request & approval audit */}
+        <div className="p-4 border-t">
+          <Flex align={'center'} justify={'between'} mb={'3'}>
+            <div>
+              <Text size={'3'} weight={'bold'}>Request &amp; Approval Audit</Text>
+              <Text size={'1'} color={'gray'} as={'p'}>
+                Provider requests and approval decisions. Payloads are never stored.
+              </Text>
+            </div>
+            {auditEvents.length > 0 && (
+              <Tooltip content={"Clear audit"}>
+                <Button variant="ghost" size="1" onClick={clearAudit} className="text-red-600 hover:text-red-700">
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </Tooltip>
+            )}
+          </Flex>
+
+          {auditEvents.length === 0 ? (
+            <Text size={'1'} color={'gray'}>No requests recorded yet.</Text>
+          ) : (
+            <div className="space-y-2">
+              {auditEvents.slice(0, 50).map((event) => (
+                <Card key={`${event.id}-${event.timestamp}`} variant={'surface'} className="p-3">
+                  <Flex align={'center'} justify={'between'} gap={'2'}>
+                    <Flex align={'center'} gap={'2'} style={{ minWidth: 0 }}>
+                      <Badge color={outcomeColor(event.outcome)} variant={'soft'} className="shrink-0">
+                        {event.outcome}
+                      </Badge>
+                      <Text size={'1'} className="font-mono truncate">{event.method}</Text>
+                    </Flex>
+                    <Text size={'1'} color={'gray'} className="shrink-0">
+                      {new Date(event.timestamp).toLocaleTimeString()}
+                    </Text>
+                  </Flex>
+                  <Text size={'1'} color={'gray'} className="truncate">
+                    {event.origin}{event.reason ? ` · ${event.reason}` : ''}
+                  </Text>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       </PageBody>
 
