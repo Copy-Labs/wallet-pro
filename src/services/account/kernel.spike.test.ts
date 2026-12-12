@@ -8,7 +8,9 @@
  *   2. deployment through the Kernel factory,
  *   3. an ECDSA sudo validator that validates ERC-1271 signatures (and
  *      rejects signatures from a different key),
- *   4. a signed UserOperation executed through the EntryPoint.
+ *   4. a signed UserOperation executed through the EntryPoint,
+ *   5. a session key (permission validator) bounded by an on-chain call
+ *      policy, enabled lazily by the sudo owner.
  *
  * Recovery/session/passkey modules are NOT proven here; see
  * docs/account-adapter.md for the remaining gaps.
@@ -37,6 +39,13 @@ import { sepolia } from "viem/chains"
 import { createKernelAccount } from "@zerodev/sdk"
 import { getEntryPoint, KERNEL_V3_3 } from "@zerodev/sdk/constants"
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator"
+import {
+  deserializePermissionAccount,
+  serializePermissionAccount,
+  toPermissionValidator
+} from "@zerodev/permissions"
+import { CallPolicyVersion, toCallPolicy } from "@zerodev/permissions/policies"
+import { toECDSASigner } from "@zerodev/permissions/signers"
 
 function hasAnvil(): boolean {
   try {
@@ -250,6 +259,95 @@ describe.skipIf(process.env.KERNEL_SPIKE !== "1" || (!EXTERNAL_RPC && !hasAnvil(
 
       const balanceAfter = await publicClient.getBalance({ address: recipient })
       expect(balanceAfter - balanceBefore).toBe(1n)
+
+      // ---- Session key bounded by an on-chain call policy ---------------
+      // The owner (sudo) enables the permission validator lazily inside the
+      // first session UserOp; the agent reconstructs its account from the
+      // serialized permission account. Nonce keys must come from the plugin
+      // manager (they encode validator mode/type/identifier) - the
+      // permission validator's own getNonceKey() returns 0n, which Kernel
+      // reads as sudo mode and rejects the session signature.
+      const sessionKey = mnemonicToAccount(
+        "test test test test test test test test test test test junk",
+        { addressIndex: 7 }
+      )
+      const sessionSigner = await toECDSASigner({ signer: sessionKey })
+      const permissionValidator = await toPermissionValidator(publicClient, {
+        entryPoint,
+        kernelVersion: KERNEL_V3_3,
+        signer: sessionSigner,
+        policies: [
+          toCallPolicy({
+            policyVersion: CallPolicyVersion.V0_0_4,
+            permissions: [{ target: recipient, valueLimit: 1n }]
+          })
+        ]
+      })
+
+      const sessionAccount = await createKernelAccount(publicClient, {
+        plugins: { sudo: ecdsaValidator, regular: permissionValidator },
+        address: account.address,
+        entryPoint,
+        kernelVersion: KERNEL_V3_3
+      })
+      const serialized = await serializePermissionAccount(sessionAccount)
+      const agentAccount = await deserializePermissionAccount(
+        publicClient,
+        entryPoint,
+        KERNEL_V3_3,
+        serialized,
+        sessionSigner
+      )
+      expect(agentAccount.address).toBe(account.address)
+
+      const buildSessionOp = async (target: `0x${string}`) => {
+        const sessionNonceKey = await agentAccount.kernelPluginManager.getNonceKey(
+          account.address
+        )
+        const op = {
+          sender: account.address,
+          nonce: await publicClient.readContract({
+            address: entryPoint.address,
+            abi: entryPoint07Abi,
+            functionName: "getNonce",
+            args: [account.address, sessionNonceKey]
+          }),
+          callData: await agentAccount.encodeCalls([{ to: target, value: 1n, data: "0x" }]),
+          callGasLimit: 300_000n,
+          verificationGasLimit: 1_500_000n,
+          preVerificationGas: 150_000n,
+          maxFeePerGas: 2_000_000_000n,
+          maxPriorityFeePerGas: 1_000_000_000n,
+          signature: "0x" as Hex
+        }
+        op.signature = await agentAccount.signUserOperation(op as any)
+        return op
+      }
+
+      // Allowed target (and only 1 wei): executes.
+      const sessionBalanceBefore = await publicClient.getBalance({ address: recipient })
+      const allowed = await buildSessionOp(recipient)
+      const allowedHash = await walletClient.writeContract({
+        address: entryPoint.address,
+        abi: entryPoint07Abi,
+        functionName: "handleOps",
+        args: [[toPackedUserOperation(allowed as any)], walletClient.account.address]
+      })
+      expect((await publicClient.waitForTransactionReceipt({ hash: allowedHash })).status).toBe(
+        "success"
+      )
+      expect((await publicClient.getBalance({ address: recipient })) - sessionBalanceBefore).toBe(1n)
+
+      // Disallowed target: the on-chain call policy rejects it.
+      const disallowed = await buildSessionOp("0x000000000000000000000000000000000000bEEF")
+      await expect(
+        walletClient.writeContract({
+          address: entryPoint.address,
+          abi: entryPoint07Abi,
+          functionName: "handleOps",
+          args: [[toPackedUserOperation(disallowed as any)], walletClient.account.address]
+        })
+      ).rejects.toThrow()
 
     },
     420_000

@@ -52,7 +52,7 @@ Follows `plans/recovery-architecture.md` (Kernel v3 behind an `AccountAdapter`, 
 ### P0 - Foundations
 - [x] **`AccountAdapter` interface** (`src/services/account/accountAdapter.ts`, rationale in `docs/account-adapter.md`): lifecycle, admin/validators, session keys, guardian recovery, signing/sending, capabilities, typed errors.
 - [x] **Recovery proposal state machine** as pure, tested logic: propose -> approve -> pause -> execute/cancel/expire, with hash commitment and 48h timelock (`src/services/recoveryPolicy.ts`, 15 tests).
-- [x] Account-stack spike: Kernel v3 deployment + ECDSA sudo validator + ERC-1271 proven on an anvil fork (`pnpm test:spike`). UserOperation round-trip through the EntryPoint is also proven (opt-in spike only — the default `pnpm test` suite skips it). Passkey validator, session-key policy (attempted; `AA23 InvalidSignature()`, cause unproven) and the on-chain guardian module still pending. Results in `docs/account-adapter.md`.
+- [x] Account-stack spike: Kernel v3 deployment + ECDSA sudo validator + ERC-1271 proven on an anvil fork (`pnpm test:spike`). UserOperation round-trip through the EntryPoint is also proven (opt-in spike only — the default `pnpm test` suite skips it). Session-key policy is also proven (root cause of the earlier `AA23` failures was the nonce key: it must come from the plugin manager, not the permission validator's `getNonceKey()` which returns `0n`). Passkey validator and the on-chain guardian module still pending. Results in `docs/account-adapter.md`.
 - [ ] Passkey creation/verification (WebAuthn + P-256).
 - [ ] Session-key policy (limits, allowlist, expiry) enforced on-chain.
 
