@@ -9,6 +9,7 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifest: {
     name: "Wallet Pro",
+    homepage_url: "https://copy-labs.github.io/wallet-pro/",
     description:
       "This is a modern wallet that works, built for devs, learning, experimenting and testing",
     permissions: ["storage", "unlimitedStorage", "activeTab", "scripting", "alarms"],

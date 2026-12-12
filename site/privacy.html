@@ -27,7 +27,7 @@
     <main>
       <header><a href="./index.html">Wallet Pro</a></header>
       <h1>Privacy Policy for Wallet Pro</h1>
-<p><strong>Last Updated: November 20, 2025</strong></p>
+<p><strong>Last Updated: December 12, 2026</strong></p>
 <h2>Introduction</h2>
 <p>Wallet Pro ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our browser extension wallet application ("Service"). By using Wallet Pro, you agree to the collection and use of information in accordance with this policy.</p>
 <h2>Information We Collect</h2>
@@ -81,9 +81,11 @@
 <p>We may share information with trusted third-party service providers who assist us in operating our Service:</p>
 <ul>
 <li><strong>Alchemy</strong>: For RPC services, smart account infrastructure, and gas sponsorship.</li>
+<li><strong>Cloudflare</strong>: For hosting the stateless RPC proxy that forwards requests to the blockchain providers.</li>
 <li><strong>BlockScout</strong>: For blockchain transaction data and verification.</li>
 <li><strong>CoinGecko</strong>: For cryptocurrency price information.</li>
 <li><strong>Ankr and Infura</strong>: For additional RPC provider services.</li>
+<li><strong>PostHog</strong>: For analytics, only if you opt in.</li>
 </ul>
 <p>These providers are contractually obligated to maintain the confidentiality and security of your data.</p>
 <h3>Legal Requirements</h3>
@@ -93,7 +95,7 @@
 <ul>
 <li><strong>No Cloud Storage</strong>: All sensitive data (private keys, transaction history) is stored locally on your device only.</li>
 <li><strong>Browser Storage</strong>: We use browser extension storage APIs for data persistence.</li>
-<li><strong>No Server Storage</strong>: We do not maintain servers that store your personal wallet data.</li>
+<li><strong>No Wallet Data Storage on Servers</strong>: We do not store your wallet data on servers. Requests to blockchain providers pass through a stateless RPC proxy (hosted on Cloudflare) that forwards them; the proxy does not store wallet data.</li>
 </ul>
 <h3>Encryption and Security Measures</h3>
 <ul>
@@ -129,7 +131,7 @@
 <h3>Analytics (PostHog)</h3>
 <ul>
 <li><strong>Opt-in Tracking</strong>: Analytics is off by default and only runs after you enable it.</li>
-<li><strong>Data Collected</strong>: Anonymous usage patterns, error reports, and performance metrics.</li>
+<li><strong>Data Collected</strong>: UI-level usage events (for example, which page was opened). No wallet addresses, keys, or page content.</li>
 <li><strong>Opt-out</strong>: Turn it off any time in Settings &gt; Preferences.</li>
 </ul>
 <h3>Blockchain Services</h3>
@@ -147,8 +149,8 @@
 <h2>Contact Us</h2>
 <p>If you have any questions about this Privacy Policy, please contact us:</p>
 <ul>
-<li><strong>Email</strong>: [Your Contact Email]</li>
-<li><strong>Project Repository</strong>: https://github.com/MayowaObisesan/smart-wallet-pro</li>
+<li><strong>Email</strong>: walletpro.tree@gmail.com</li>
+<li><strong>Project Repository</strong>: https://github.com/Copy-Labs/wallet-pro</li>
 </ul>
 <h2>Compliance and Legal Basis</h2>
 <h3>GDPR Compliance (European Users)</h3>
@@ -166,7 +168,7 @@
 <h2>Disclaimer</h2>
 <p>This Privacy Policy does not constitute legal advice. Cryptocurrency transactions carry inherent risks, and you should consult with qualified professionals for legal, tax, or financial advice related to cryptocurrency usage.</p>
 <p>---</p>
-<p><strong>Effective Date</strong>: November 20, 2025</p>
+<p><strong>Effective Date</strong>: December 12, 2026</p>
 <p>By using Wallet Pro, you acknowledge that you have read and understood this Privacy Policy.</p>
       <footer>Wallet Pro - an open Ethereum wallet for developers and testers.</footer>
     </main>

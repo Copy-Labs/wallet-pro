@@ -2,7 +2,7 @@
   "name": "wallet-pro",
   "displayName": "Wallet Pro",
   "version": "0.0.1",
-  "description": "This is a modern wallet that works, built for devs, learning, experimenting and testing",
+  "description": "A modern Ethereum wallet browser extension for developers and testers: smart accounts, gas sponsorship, dApp-ready.",
   "author": "amtheBlessed <mayowaobi74@gmail.com>",
   "scripts": {
     "postinstall": "wxt prepare",
@@ -20,7 +20,8 @@
     "test:visual": "VISUAL=1 playwright test e2e/visual.spec.ts",
     "dev:web": "vite --config vite.web.config.ts",
     "build:web": "vite build --config vite.web.config.ts",
-    "site:build": "node scripts/build-site.mjs"
+    "site:build": "node scripts/build-site.mjs",
+    "privacy:sync": "node scripts/sync-privacy.mjs && node scripts/build-site.mjs"
   },
   "dependencies": {
     "@aa-sdk/core": "^4.78.0",
@@ -131,5 +132,31 @@
       "posthog-js>fflate": "0.8.3",
       "bn.js": "5.2.3"
     }
-  }
+  },
+  "homepage": "https://copy-labs.github.io/wallet-pro/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Copy-Labs/wallet-pro.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Copy-Labs/wallet-pro/issues"
+  },
+  "keywords": [
+    "ethereum",
+    "wallet",
+    "browser-extension",
+    "chrome-extension",
+    "web3",
+    "eip-1193",
+    "eip-6963",
+    "eip-7702",
+    "account-abstraction",
+    "smart-wallet",
+    "react",
+    "typescript",
+    "wxt",
+    "viem",
+    "alchemy",
+    "developer-tools"
+  ]
 }

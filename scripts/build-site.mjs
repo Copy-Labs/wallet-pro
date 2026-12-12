@@ -131,7 +131,8 @@ fs.writeFileSync(
      <p>An open Ethereum wallet for developers and testers.</p>
      <ul>
        <li><a href="./privacy.html">Privacy policy</a></li>
-       <li><a href="https://github.com/copy-labs/wallet-pro">Source code</a></li>
+       <li><a href="https://github.com/Copy-Labs/wallet-pro">Source code</a></li>
+       <li><a href="https://github.com/Copy-Labs/wallet-pro/issues">Report an issue</a></li>
      </ul>`
   )
 )

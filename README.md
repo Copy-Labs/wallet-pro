@@ -2,6 +2,8 @@
 
 A modern Ethereum wallet built as a browser extension (Manifest V3) with a companion web app (Vite). It's aimed at developers: a place to learn, experiment and test wallet flows (EIP-1193 injection, EIP-6963 discovery, EIP-7702 smart accounts, gas sponsorship) without risking real funds.
 
+[Website & privacy policy](https://copy-labs.github.io/wallet-pro/) · [Privacy policy](https://copy-labs.github.io/wallet-pro/privacy.html) · [Issues](https://github.com/Copy-Labs/wallet-pro/issues)
+
 > **Status: experimental, testnet-oriented, not audited.** Do not use it to hold significant funds. See [Security](#security) below.
 
 ## Features

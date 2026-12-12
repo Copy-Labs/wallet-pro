@@ -15,9 +15,9 @@ Copy, permission justifications and data-use answers for the Wallet Pro submissi
 | Category | Developer Tools |
 | Language | English |
 | Version | 0.1.0 (release build) |
-| Website | (add your site) |
-| Support URL | (GitHub issues or a support page) |
-| Privacy policy URL | `https://copy-labs.github.io/wallet-pro/privacy.html` (after GitHub Pages is enabled) |
+| Website | https://copy-labs.github.io/wallet-pro/ |
+| Support URL | https://github.com/Copy-Labs/wallet-pro/issues |
+| Privacy policy URL | https://copy-labs.github.io/wallet-pro/privacy.html |
 
 ### Short description (≤ 132 chars)
 
@@ -106,7 +106,7 @@ The page is generated from `PRIVACY_POLICY.md` (`pnpm site:build`) and deployed 
 `.github/workflows/pages.yml` to GitHub Pages (repo Settings -> Pages -> Source:
 GitHub Actions). Expected URL: `https://copy-labs.github.io/wallet-pro/privacy.html`.
 
-- [ ] Hosted at a public URL (enable Pages and confirm the URL)
+- [x] Hosted at a public URL (GitHub Pages) (enable Pages and confirm the URL)
 - [ ] Names every third party: Alchemy, Ankr, Infura, PostHog, CoinGecko, BlockScout
 - [ ] States analytics is opt-in and off by default
 - [ ] States no sale of data

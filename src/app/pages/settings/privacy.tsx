@@ -6,7 +6,7 @@ import {PageBody, PageContainer, PageHeader, PageHeading} from "~components/Page
 // Privacy Policy content - edit the markdown file and copy content here when updating
 const privacyPolicyMarkdown = `# Privacy Policy for Wallet Pro
 
-**Last Updated: November 20, 2025**
+**Last Updated: December 12, 2026**
 
 ## Introduction
 
@@ -63,9 +63,11 @@ We do not sell, trade, or otherwise transfer your personal information to third 
 We may share information with trusted third-party service providers who assist us in operating our Service:
 
 - **Alchemy**: For RPC services, smart account infrastructure, and gas sponsorship.
+- **Cloudflare**: For hosting the stateless RPC proxy that forwards requests to the blockchain providers.
 - **BlockScout**: For blockchain transaction data and verification.
 - **CoinGecko**: For cryptocurrency price information.
 - **Ankr and Infura**: For additional RPC provider services.
+- **PostHog**: For analytics, only if you opt in.
 
 These providers are contractually obligated to maintain the confidentiality and security of your data.
 
@@ -77,7 +79,7 @@ We may disclose your information if required by law, legal process, or governmen
 ### Local Storage Only
 - **No Cloud Storage**: All sensitive data (private keys, transaction history) is stored locally on your device only.
 - **Browser Storage**: We use browser extension storage APIs for data persistence.
-- **No Server Storage**: We do not maintain servers that store your personal wallet data.
+- **No Wallet Data Storage on Servers**: We do not store your wallet data on servers. Requests to blockchain providers pass through a stateless RPC proxy (hosted on Cloudflare) that forwards them; the proxy does not store wallet data.
 
 ### Encryption and Security Measures
 - **Password Protection**: Private keys are encrypted using your password with industry-standard encryption.
@@ -109,7 +111,7 @@ We may disclose your information if required by law, legal process, or governmen
 
 ### Analytics (PostHog)
 - **Opt-in Tracking**: Analytics is off by default and only runs after you enable it.
-- **Data Collected**: Anonymous usage patterns, error reports, and performance metrics.
+- **Data Collected**: UI-level usage events (for example, which page was opened). No wallet addresses, keys, or page content.
 - **Opt-out**: Turn it off any time in Settings > Preferences.
 
 ### Blockchain Services
@@ -134,6 +136,7 @@ We may update this Privacy Policy from time to time. We will notify you of any c
 If you have any questions about this Privacy Policy, please contact us:
 
 - **Email**: walletpro.tree@gmail.com
+- **Project Repository**: https://github.com/Copy-Labs/wallet-pro
 
 ## Compliance and Legal Basis
 
@@ -153,9 +156,10 @@ This Privacy Policy does not constitute legal advice. Cryptocurrency transaction
 
 ---
 
-**Effective Date**: November 20, 2025
+**Effective Date**: December 12, 2026
 
-By using Wallet Pro, you acknowledge that you have read and understood this Privacy Policy.`
+By using Wallet Pro, you acknowledge that you have read and understood this Privacy Policy.
+`
 
 // Simple markdown processor for privacy policy
 function parseMarkdownToJSX(markdown: string) {
