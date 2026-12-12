@@ -43,6 +43,12 @@
       ],
       "@zerodev/permissions/signers": [
         "./node_modules/@zerodev/permissions/_types/signers/index.d.ts"
+      ],
+      "@zerodev/passkey-validator": [
+        "./node_modules/@zerodev/passkey-validator/_types/index.d.ts"
+      ],
+      "@zerodev/webauthn-key": [
+        "./node_modules/@zerodev/webauthn-key/_types/index.d.ts"
       ]
     },
     "types": [
