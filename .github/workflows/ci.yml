@@ -41,7 +41,7 @@ jobs:
   kernel-spike:
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +61,15 @@ jobs:
 
       - name: Kernel v3 spike (anvil fork)
         run: pnpm test:spike
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Passkey spike (anvil fork)
+        run: |
+          anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 18599 --silent &
+          for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18599 >/dev/null 2>&1 && break; sleep 2; done
+          SPIKE_RPC_URL=http://127.0.0.1:18599 pnpm test:spike:passkey
 
   e2e:
     runs-on: ubuntu-latest

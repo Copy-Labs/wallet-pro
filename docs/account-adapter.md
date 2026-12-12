@@ -70,7 +70,7 @@ Also proven:
 
 Remaining gaps (and why they are not closed yet):
 
-- **Passkey validator** - needs a WebAuthn ceremony (browser or virtual authenticator).
+- **Passkey validator** - proven by a dedicated harness (`pnpm test:spike:passkey`, local-only): a P-256 credential injected into Chromium's CDP virtual authenticator signs real CTAP2 assertions that drive a Kernel account with the passkey as *sudo* validator (ERC-1271 + UserOp through EntryPoint 0.7 both pass). Caveats: the credential is injected rather than created via a registration ceremony (the virtual authenticator returns no SPKI from `getPublicKey()`; production registration via a real authenticator + `toWebAuthnKey` is untested here), and verification uses the software (FCL) path because anvil's forked EVM does not activate the RIP-7212 precompile (probe `eth_call` to `0x100` returns `0x`); on real Sepolia the precompile path applies.
 - **Guardian recovery module on-chain** - needs a Solidity module plus Kernel module installation.
 
 The spike confirms the account stack, the userOp path and the session-policy flow are viable; it does not yet prove the passkey or recovery flows.
