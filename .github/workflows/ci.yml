@@ -55,10 +55,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install Foundry (anvil)
-        run: |
-          curl -L https://foundry.paradigm.xyz | bash
-          foundryup
-          echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
 
       - name: Kernel v3 spike (anvil fork)
         run: pnpm test:spike
