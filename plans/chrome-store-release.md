@@ -83,7 +83,7 @@ These come straight from the audit and are non-negotiable before submission.
   - Short: "An open-source Ethereum wallet for developers and testers."
   - Full: what it does, testnet focus, open source, no account required.
 - [x] **Category:** Developer Tools.
-- [ ] **Privacy policy:** the page is generated from `PRIVACY_POLICY.md` into `site/` and deployed to GitHub Pages by `.github/workflows/pages.yml`. Remaining: enable Pages (Source: GitHub Actions) and confirm `https://copy-labs.github.io/wallet-pro/privacy.html`.
+- [x] **Privacy policy:** live at https://copy-labs.github.io/wallet-pro/privacy.html (generated from `PRIVACY_POLICY.md` into `site/`, deployed by `.github/workflows/pages.yml`).
 - [x] **Permission justifications** (required by the dashboard) - drafted in `docs/store-listing.md` §3:
   - `storage` / `unlimitedStorage`: accounts, settings, encrypted keys.
   - `alarms`: idle auto-lock.
