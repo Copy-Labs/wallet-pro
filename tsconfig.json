@@ -34,6 +34,15 @@
       ],
       "@/*": [
         "./src/*"
+      ],
+      "@zerodev/permissions": [
+        "./node_modules/@zerodev/permissions/_types/index.d.ts"
+      ],
+      "@zerodev/permissions/policies": [
+        "./node_modules/@zerodev/permissions/_types/policies/index.d.ts"
+      ],
+      "@zerodev/permissions/signers": [
+        "./node_modules/@zerodev/permissions/_types/signers/index.d.ts"
       ]
     },
     "types": [

@@ -66,11 +66,11 @@ Proven on a real EVM:
 Also proven:
 
 - **UserOperation round-trip** through the EntryPoint: a signed userOp packed with `toPackedUserOperation` and submitted via `handleOps` executed a call from the account (recipient balance increased).
+- **Session-key (permission) validator with an on-chain call policy**: the sudo owner enables the permission validator lazily inside the first session UserOp (via the serialize/deserialize permission-account flow); a 1-wei transfer to the allowlisted target executes, and a transfer to any other target is rejected on-chain. Root cause of the earlier `AA23 InvalidSignature()` failures: the session nonce key must come from the plugin manager, which encodes validator mode/type/identifier into the 24-byte Kernel nonce key. The permission validator's own `getNonceKey()` returns `0n`, which Kernel reads as sudo mode, so the ECDSA sudo validator rejected the session signature. (That earlier attempt also used `KERNEL_V3_3` + call policy - both were innocent.)
 
 Remaining gaps (and why they are not closed yet):
 
-- **Session-key (permission) validator with an on-chain policy** - not resolved, and not reproducible from the current tree (the attempted code was reverted rather than left as a failing test). Historical investigation notes from that attempt: validation failed with `AA23 reverted, 0x8baa579f` (`InvalidSignature()`); the cause was not established — candidates raised at the time included the nonce-key/validator identifier and EntryPoint 0.7 signature encoding, but none was proven. Needs upstream SDK guidance or a different session-key module. Do not treat either candidate as a diagnosis.
 - **Passkey validator** - needs a WebAuthn ceremony (browser or virtual authenticator).
 - **Guardian recovery module on-chain** - needs a Solidity module plus Kernel module installation.
 
-The spike confirms the account stack and the userOp path are viable; it does not yet prove the passkey, session-policy or recovery flows.
+The spike confirms the account stack, the userOp path and the session-policy flow are viable; it does not yet prove the passkey or recovery flows.

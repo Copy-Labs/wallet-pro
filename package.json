@@ -82,6 +82,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@wxt-dev/module-react": "^1.2.2",
     "@zerodev/ecdsa-validator": "5.4.9",
+    "@zerodev/permissions": "5.6.5",
     "@zerodev/sdk": "5.5.12",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
