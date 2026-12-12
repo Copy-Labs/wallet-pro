@@ -158,5 +158,6 @@
     "viem",
     "alchemy",
     "developer-tools"
-  ]
+  ],
+  "license": "MIT"
 }

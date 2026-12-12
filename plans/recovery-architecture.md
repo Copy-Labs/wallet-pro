@@ -2,7 +2,7 @@
 
 How Wallet Pro gets **recoverable** and **policy-bounded** accounts without inventing cryptographic protocols, and without depending on Wallet Pro staying online.
 
-- **Status:** design decided; implementation not started
+- **Status:** design decided; implementation started (recovery proposal state machine)
 - **Scope:** account model, validators, session keys, guardian recovery, survival kit
 - **Decisions locked in**
   1. Recovery **and** policy are both goals.
@@ -235,7 +235,8 @@ Migration note: legacy EIP-7702 accounts do **not** need to be supported (decide
 - **Exit:** send/receive on a testnet with a passkey-admin account; policy blocks an over-limit transaction.
 
 ### Phase B - Guardian recovery
-- [ ] Guardian module + proposal state machine + timelock + veto.
+- [x] Proposal state machine + timelock + veto as pure logic (`src/services/recoveryPolicy.ts`, 15 tests).
+- [ ] Guardian module (on-chain) + wiring.
 - [ ] Guardian management UI (add/remove, threshold, timelock).
 - [ ] Recovery UI on a new device: propose → approvals → execute.
 - [ ] Event notifications in the popup.
@@ -250,7 +251,7 @@ Migration note: legacy EIP-7702 accounts do **not** need to be supported (decide
 ### Phase D - Hardening
 - [ ] Upgrade-path review and timelock.
 - [ ] External audit of the account/module configuration.
-- [ ] Fuzz/property tests for the recovery state machine.
+- [ ] Fuzz/property tests for the recovery state machine (unit edge cases already covered).
 
 ---
 

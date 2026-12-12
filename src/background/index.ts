@@ -33,6 +33,7 @@ import {
 } from '~services/security'
 import type {Chain} from "viem";
 import {TransactionStatusMonitor} from "~services/transactionStatusMonitor";
+import { recordRequestEvent } from '~services/requestAudit';
 import {
   APPROVAL_TTL_MS,
   ApprovalRegistry,
@@ -155,6 +156,13 @@ export class Index {
   private handleApprovalResponse(data: any, sender?: browser.Runtime.MessageSender): void {
     if (!isTrustedApprovalSender(sender?.url, this.approvalPageUrl)) {
       logger.warn('[Background] Ignoring approval response from untrusted sender:', sender?.url)
+      recordRequestEvent({
+        id: data?.id ?? 'unknown',
+        origin: sender?.url ?? 'unknown',
+        method: 'approval',
+        outcome: 'blocked',
+        reason: 'untrusted-sender'
+      }).catch(() => {})
       return
     }
 
@@ -162,8 +170,22 @@ export class Index {
     const approval = this.approvals.consume(data?.id, data?.requestHash)
     if (!approval) {
       logger.warn('[Background] No pending approval found for:', data?.id)
+      recordRequestEvent({
+        id: data?.id ?? 'unknown',
+        origin: 'unknown',
+        method: 'approval',
+        outcome: 'blocked',
+        reason: 'unknown-or-mismatched-approval'
+      }).catch(() => {})
       return
     }
+
+    recordRequestEvent({
+      id: approval.request.id,
+      origin: approval.request.origin ?? 'unknown',
+      method: approval.request.type,
+      outcome: data.approved ? 'approved' : 'rejected'
+    }).catch(() => {})
 
     // Check if this is a network switch approval
     if (approval.request.type === 'switchNetwork') {
@@ -272,6 +294,12 @@ export class Index {
       entry.resolve = resolve
       entry.reject = reject
       this.approvals.startTimeout(request.id, () => {
+        recordRequestEvent({
+          id: request.id,
+          origin: request.origin ?? 'unknown',
+          method: request.type,
+          outcome: 'expired'
+        }).catch(() => {})
         reject(ethErrors.provider.userRejectedRequest())
       })
     })
@@ -425,6 +453,13 @@ export class Index {
       url,
       tabId: port.sender?.tab?.id,
     };
+
+    recordRequestEvent({
+      id,
+      origin: origin ?? 'unknown',
+      method: data?.method ?? 'unknown',
+      outcome: 'requested'
+    }).catch(() => {})
 
     try {
       // Check if wallet is locked (for protected methods)
