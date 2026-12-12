@@ -17,7 +17,7 @@ Why: the account is the durable thing. Wallet Pro may be replaced or abandoned, 
 
 `SignOptions` selects the authority: a session key, a passkey assertion, or a guardian approval. The adapter decides how each is encoded for its account implementation.
 
-## Capability matrix (expected)
+## Capability matrix (target, unverified)
 
 | Capability | Kernel v3 (MVP) | Safe + 7579 |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The matrix is a claim to verify during the Kernel spike, not a promise. `support
 
 ## Testing strategy
 
-- `MockAccountAdapter` (in-memory) for UI and policy tests.
+- A `MockAccountAdapter` (in-memory) for UI and policy tests is planned; it does not exist yet — today only the interface in `accountAdapter.ts` is implemented.
 - Anvil fork tests for the Kernel implementation: deploy, session-key spend with a policy violation, passkey rotation, 2-of-3 recovery after the timelock, cancelled recovery.
 - Property tests: approvals never counted twice, recovery hash commitment cannot change, session keys are revoked after recovery.
 
@@ -55,7 +55,7 @@ The matrix is a claim to verify during the Kernel spike, not a promise. `support
 
 ## Spike results (Kernel v3)
 
-Run with `pnpm test:spike` (needs `anvil`; forks Sepolia over a public RPC).
+Run with `pnpm test:spike` (needs `anvil`; forks Sepolia over a public RPC, or set `SPIKE_RPC_URL` to reuse a running fork — the spike snapshots and reverts it). The default `pnpm test` suite **skips** this spike, so a green default run proves nothing about Kernel.
 
 Proven on a real EVM:
 
@@ -63,11 +63,14 @@ Proven on a real EVM:
 - Deployment through the Kernel factory (direct factory call, no bundler needed for the deploy).
 - The ECDSA sudo validator validates an ERC-1271 signature produced by the account (`eth_sign`-style message hashing verified with `publicClient.verifyMessage`).
 
-Not yet exercised, and the honest gaps before Phase A is done:
+Also proven:
 
-- **Passkey validator** - needs a WebAuthn ceremony (browser or a virtual authenticator), not the ECDSA owner.
-- **Session-key (permission) validator** with an on-chain spending policy.
-- **UserOperation path** through the EntryPoint (the spike deployed the account directly; no bundler/paymaster round-trip).
-- **Guardian recovery module** on-chain.
+- **UserOperation round-trip** through the EntryPoint: a signed userOp packed with `toPackedUserOperation` and submitted via `handleOps` executed a call from the account (recipient balance increased).
 
-The spike confirms the account stack is viable; it does not yet prove the passkey or recovery flows.
+Remaining gaps (and why they are not closed yet):
+
+- **Session-key (permission) validator with an on-chain policy** - not resolved, and not reproducible from the current tree (the attempted code was reverted rather than left as a failing test). Historical investigation notes from that attempt: validation failed with `AA23 reverted, 0x8baa579f` (`InvalidSignature()`); the cause was not established — candidates raised at the time included the nonce-key/validator identifier and EntryPoint 0.7 signature encoding, but none was proven. Needs upstream SDK guidance or a different session-key module. Do not treat either candidate as a diagnosis.
+- **Passkey validator** - needs a WebAuthn ceremony (browser or virtual authenticator).
+- **Guardian recovery module on-chain** - needs a Solidity module plus Kernel module installation.
+
+The spike confirms the account stack and the userOp path are viable; it does not yet prove the passkey, session-policy or recovery flows.
