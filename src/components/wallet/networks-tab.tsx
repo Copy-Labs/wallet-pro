@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { Network, Check, Wifi, WifiOff, Plus, Settings, LucideExternalLink } from "lucide-react"
 import { useNavigate } from "react-router-dom"
@@ -46,7 +47,7 @@ export function NetworksTab({ networkFilter = 'all' }: NetworksTabProps) {
         setSelectedChainId(chainId)
       }
     } catch (error) {
-      console.error("Error loading selected network:", error)
+      logger.error("Error loading selected network:", error)
     }
   }
 
@@ -83,7 +84,7 @@ export function NetworksTab({ networkFilter = 'all' }: NetworksTabProps) {
       // Dispatch network change event to refresh balances
       window.dispatchEvent(new CustomEvent('networkChanged', { detail: chain.id }))
     } catch (error) {
-      console.error("Error switching network:", error)
+      logger.error("Error switching network:", error)
       alert(`Failed to switch network: ${error.message}`)
     } finally {
       setIsLoading(false)

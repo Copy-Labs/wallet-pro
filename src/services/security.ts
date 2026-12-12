@@ -1,10 +1,21 @@
+import { logger } from "~utils/logger"
 /**
  * Security Service
  * Manages password, session, and lock state
  */
 
 import browser from 'webextension-polyfill'
+import { migrateSyncToLocal } from '~utils/storageArea'
 import { hashPassword, verifyPassword, validatePasswordStrength } from './encryption'
+import {
+  changeVaultPassword,
+  initializeVault,
+  lockVault,
+  migrateLegacyAccounts,
+  resetVault,
+  unlockVault,
+  vaultExists
+} from './keyVault'
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -49,6 +60,9 @@ export async function initializeWallet(password: string): Promise<void> {
   // Hash password
   const passwordHash = await hashPassword(password)
 
+  // Create the key vault (wraps the data-encryption key with this password)
+  await initializeVault(password)
+
   // Store password hash and initialize state
   await browser.storage.local.set({
     [STORAGE_KEYS.PASSWORD_HASH]: passwordHash,
@@ -58,7 +72,7 @@ export async function initializeWallet(password: string): Promise<void> {
     [STORAGE_KEYS.AUTO_LOCK_TIMEOUT]: DEFAULT_AUTO_LOCK_TIMEOUT
   })
 
-  console.log('[Security] Wallet initialized with password')
+  logger.debug('[Security] Wallet initialized with password')
 }
 
 /**
@@ -66,7 +80,7 @@ export async function initializeWallet(password: string): Promise<void> {
  */
 export async function verifyWalletPassword(password: string): Promise<boolean> {
   const result = await browser.storage.local.get(STORAGE_KEYS.PASSWORD_HASH)
-  const passwordHash = result[STORAGE_KEYS.PASSWORD_HASH]
+  const passwordHash = result[STORAGE_KEYS.PASSWORD_HASH] as string | undefined
 
   if (!passwordHash) {
     throw new Error('Wallet not initialized')
@@ -91,6 +105,9 @@ export async function changePassword(oldPassword: string, newPassword: string): 
     throw new Error(`Weak password: ${validation.errors.join(', ')}`)
   }
 
+  // Re-wrap the vault key under the new password
+  await changeVaultPassword(oldPassword, newPassword)
+
   // Hash new password
   const newPasswordHash = await hashPassword(newPassword)
 
@@ -99,7 +116,7 @@ export async function changePassword(oldPassword: string, newPassword: string): 
     [STORAGE_KEYS.PASSWORD_HASH]: newPasswordHash
   })
 
-  console.log('[Security] Password changed successfully')
+  logger.debug('[Security] Password changed successfully')
 }
 
 /**
@@ -114,11 +131,13 @@ export async function isWalletLocked(): Promise<boolean> {
  * Lock wallet
  */
 export async function lockWallet(): Promise<void> {
+  await lockVault()
+
   await browser.storage.local.set({
     [STORAGE_KEYS.IS_LOCKED]: true
   })
 
-  console.log('[Security] Wallet locked')
+  logger.debug('[Security] Wallet locked')
 
   // Notify all tabs that wallet is locked
   browser.runtime.sendMessage({
@@ -138,13 +157,27 @@ export async function unlockWallet(password: string): Promise<void> {
     throw new Error('Incorrect password')
   }
 
+  // Move any pre-WXT `sync` data into `local` before reading accounts.
+  await migrateSyncToLocal()
+
+  // Unwrap the vault key. Wallets created before the vault existed are
+  // upgraded in place using the password that just verified.
+  if (await vaultExists()) {
+    await unlockVault(password)
+  } else {
+    await initializeVault(password)
+  }
+
+  // Encrypt any legacy plaintext keys now that the vault is unlocked.
+  await migrateLegacyAccounts()
+
   // Unlock wallet
   await browser.storage.local.set({
     [STORAGE_KEYS.IS_LOCKED]: false,
     [STORAGE_KEYS.LAST_ACTIVITY]: Date.now()
   })
 
-  console.log('[Security] Wallet unlocked')
+  logger.debug('[Security] Wallet unlocked')
 
   // Notify all tabs that wallet is unlocked
   browser.runtime.sendMessage({
@@ -168,7 +201,7 @@ export async function updateLastActivity(): Promise<void> {
  */
 export async function getAutoLockTimeout(): Promise<number> {
   const result = await browser.storage.local.get(STORAGE_KEYS.AUTO_LOCK_TIMEOUT)
-  return result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] || DEFAULT_AUTO_LOCK_TIMEOUT
+  return (result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] as number | undefined) || DEFAULT_AUTO_LOCK_TIMEOUT
 }
 
 /**
@@ -183,7 +216,7 @@ export async function setAutoLockTimeout(timeout: number): Promise<void> {
     [STORAGE_KEYS.AUTO_LOCK_TIMEOUT]: timeout
   })
 
-  console.log('[Security] Auto-lock timeout set to', timeout, 'ms')
+  logger.debug('[Security] Auto-lock timeout set to', timeout, 'ms')
 }
 
 /**
@@ -200,8 +233,8 @@ export async function checkAutoLock(): Promise<boolean> {
     STORAGE_KEYS.AUTO_LOCK_TIMEOUT
   ])
 
-  const lastActivity = result[STORAGE_KEYS.LAST_ACTIVITY] || 0
-  const timeout = result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] || DEFAULT_AUTO_LOCK_TIMEOUT
+  const lastActivity = (result[STORAGE_KEYS.LAST_ACTIVITY] as number | undefined) || 0
+  const timeout = (result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] as number | undefined) || DEFAULT_AUTO_LOCK_TIMEOUT
 
   const timeSinceLastActivity = Date.now() - lastActivity
 
@@ -227,28 +260,39 @@ export async function getSecurityState(): Promise<SecurityState> {
   return {
     isInitialized: result[STORAGE_KEYS.IS_INITIALIZED] === true,
     isLocked: result[STORAGE_KEYS.IS_LOCKED] === true,
-    lastActivity: result[STORAGE_KEYS.LAST_ACTIVITY] || 0,
-    autoLockTimeout: result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] || DEFAULT_AUTO_LOCK_TIMEOUT
+    lastActivity: (result[STORAGE_KEYS.LAST_ACTIVITY] as number | undefined) || 0,
+    autoLockTimeout: (result[STORAGE_KEYS.AUTO_LOCK_TIMEOUT] as number | undefined) || DEFAULT_AUTO_LOCK_TIMEOUT
   }
 }
 
 /**
- * Start auto-lock timer
- * Should be called from background script
+ * Auto-lock alarm name. MV3 service workers are suspended when idle, so a
+ * setInterval is unreliable; browser.alarms survives suspension and restarts.
  */
-export function startAutoLockTimer(): void {
-  // Check every minute
-  setInterval(async () => {
-    await checkAutoLock()
-  }, 60 * 1000)
+export const AUTO_LOCK_ALARM = 'wallet-auto-lock'
 
-  console.log('[Security] Auto-lock timer started')
+/**
+ * Make sure the periodic auto-lock alarm exists.
+ * Call on startup, install and background boot.
+ */
+export function ensureAutoLockAlarm(): void {
+  browser.alarms.create(AUTO_LOCK_ALARM, { periodInMinutes: 1 })
+}
+
+/**
+ * Alarm handler: locks the wallet if it has been idle past the timeout.
+ * Should be wired to browser.alarms.onAlarm in the background script.
+ */
+export async function handleAutoLockAlarm(alarm: browser.Alarms.Alarm): Promise<void> {
+  if (alarm.name !== AUTO_LOCK_ALARM) return
+  await checkAutoLock()
 }
 
 /**
  * Reset wallet (for testing/development only)
  */
 export async function resetWallet(): Promise<void> {
+  await resetVault()
   await browser.storage.local.remove([
     STORAGE_KEYS.PASSWORD_HASH,
     STORAGE_KEYS.IS_INITIALIZED,
@@ -257,6 +301,6 @@ export async function resetWallet(): Promise<void> {
     STORAGE_KEYS.AUTO_LOCK_TIMEOUT
   ])
 
-  console.log('[Security] Wallet reset')
+  logger.debug('[Security] Wallet reset')
 }
 

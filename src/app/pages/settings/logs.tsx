@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import {ArrowLeft, Clock, CheckCircle, XCircle, FileText, Trash2, Check} from "lucide-react"
@@ -33,11 +34,11 @@ export function SettingsLogsPage() {
         const transactionLogs = await TransactionLogger.getAccountTransactions(account.id)
         setLogs(transactionLogs)
       } else {
-        console.warn('No active account found for transaction logs')
+        logger.warn('No active account found for transaction logs')
         setLogs([])
       }
     } catch (error) {
-      console.error('Failed to load transaction logs:', error)
+      logger.error('Failed to load transaction logs:', error)
       toast.error('Failed to load transaction logs')
     } finally {
       setLoading(false)
@@ -54,7 +55,7 @@ export function SettingsLogsPage() {
         pending: dbStats.pendingTransactions
       })
     } catch (error) {
-      console.error('Failed to load log stats:', error)
+      logger.error('Failed to load log stats:', error)
     }
   }
 
@@ -69,7 +70,7 @@ export function SettingsLogsPage() {
       await loadStats()
       toast.success('Transaction logs cleared')
     } catch (error) {
-      console.error('Failed to clear logs:', error)
+      logger.error('Failed to clear logs:', error)
       toast.error('Failed to clear transaction logs')
     }
   }

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * EIP-6963: Multi Injector Provider Discovery
  * Allows multiple wallets to coexist and be discovered by dApps
@@ -171,7 +172,7 @@ export class WalletPreferenceManager {
       const preferences = JSON.parse(stored);
       return preferences[origin] || null;
     } catch (error) {
-      console.error('Failed to get wallet preference:', error);
+      logger.error('Failed to get wallet preference:', error);
       return null;
     }
   }
@@ -191,7 +192,7 @@ export class WalletPreferenceManager {
 
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(preferences));
     } catch (error) {
-      console.error('Failed to set wallet preference:', error);
+      logger.error('Failed to set wallet preference:', error);
     }
   }
 
@@ -208,7 +209,7 @@ export class WalletPreferenceManager {
 
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(preferences));
     } catch (error) {
-      console.error('Failed to clear wallet preference:', error);
+      logger.error('Failed to clear wallet preference:', error);
     }
   }
 
@@ -219,7 +220,7 @@ export class WalletPreferenceManager {
     try {
       localStorage.removeItem(this.STORAGE_KEY);
     } catch (error) {
-      console.error('Failed to clear all preferences:', error);
+      logger.error('Failed to clear all preferences:', error);
     }
   }
 }

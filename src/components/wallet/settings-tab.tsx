@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, {useState, useEffect, type ReactNode} from "react"
 import { useNavigate } from "react-router-dom"
 import {
@@ -51,7 +52,7 @@ export function SettingsTab() {
         const timeout = await getAutoLockTimeout()
         setAutoLockTimeout(timeout)
       } catch (error) {
-        console.error('Failed to load auto-lock timeout:', error)
+        logger.error('Failed to load auto-lock timeout:', error)
       }
     }
 
@@ -72,14 +73,14 @@ export function SettingsTab() {
     try {
       await lockWallet()
       // Redirect to unlock page
-      window.location.href = '/tabs/unlock.html'
+      window.location.href = '/unlock.html'
     } catch (error) {
-      console.error('Failed to lock wallet:', error)
+      logger.error('Failed to lock wallet:', error)
     }
   }
 
   const handleBackupSeed = () => {
-    window.open('/tabs/backup-seed.html', '_blank', 'width=600,height=800')
+    window.open('/backup-seed.html', '_blank', 'width=600,height=800')
   }
 
   const handleExportBackup = async () => {
@@ -120,7 +121,7 @@ export function SettingsTab() {
     )
 
     if (confirmed) {
-      window.open('/tabs/recover.html', '_blank', 'width=600,height=800')
+      window.open('/recover.html', '_blank', 'width=600,height=800')
     }
   }
 
@@ -147,7 +148,7 @@ export function SettingsTab() {
       // Reload the page to reset the app state
       window.location.reload()
     } catch (error) {
-      console.error("Failed to clear database:", error)
+      logger.error("Failed to clear database:", error)
       alert("❌ Failed to clear database: " + error.message)
     } finally {
       setLoading(false)

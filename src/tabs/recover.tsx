@@ -511,7 +511,7 @@ function Recover() {
                 </div>
 
                 <button
-                  onClick={() => window.location.href = '/tabs/wallet.html'}
+                  onClick={() => window.location.href = '/wallet.html'}
                   className="w-full bg-gradient-to-r from-purple-600 to-blue-600 text-white py-3 rounded-lg font-medium hover:from-purple-700 hover:to-blue-700 transition-all"
                 >
                   Open Wallet

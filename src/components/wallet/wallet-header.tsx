@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React from "react"
 import { NetworkSelector } from "~components/network-selector"
 import { hasSeedPhrase } from "~services/recovery"
@@ -29,7 +30,7 @@ export function WalletHeader({ title, showLock }: WalletHeaderProps) {
         const backup = await hasSeedPhrase()
         setHasBackup(backup)
       } catch (error) {
-        console.error("Error checking backup status:", error)
+        logger.error("Error checking backup status:", error)
       }
     }
     checkBackup()
@@ -38,9 +39,9 @@ export function WalletHeader({ title, showLock }: WalletHeaderProps) {
   const handleLock = async () => {
     try {
       await lockWallet()
-      window.location.href = '/tabs/unlock.html'
+      window.location.href = '/unlock.html'
     } catch (error) {
-      console.error('Failed to lock wallet:', error)
+      logger.error('Failed to lock wallet:', error)
     }
   }
 
@@ -136,7 +137,7 @@ export function WalletHeader({ title, showLock }: WalletHeaderProps) {
               className="hidden sm:inline"
               size={'1'}
               variant={'ghost'}
-              onClick={() => window.location.href = '/tabs/backup-seed.html'}
+              onClick={() => window.location.href = '/backup-seed.html'}
             >
               <span>⚠️</span>
               <Text color={'amber'} className="hidden sm:inline" size={'1'}>No backup</Text>

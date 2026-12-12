@@ -1,37 +1,61 @@
 {
-  "extends": "plasmo/templates/tsconfig.base",
-  "exclude": [
-    "node_modules"
-  ],
-  "include": [
-    "./**/*.ts",
-    "./**/*.tsx",
-    ".plasmo/index.d.ts",
-    ".next/types/**/*.ts"
-  ],
   "compilerOptions": {
-    "plugins": [
-      {
-        "transform": "typescript-transform-paths",
-        "afterDeclarations": true
-      },
-      {
-        "name": "typescript-styled-plugin",
-        "tags": [
-          "styled",
-          "css"
-        ],
-        "validate": true
-      },
-      {
-        "name": "next"
-      }
+    "target": "esnext",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
     ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "incremental": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "jsx": "preserve",
+    "verbatimModuleSyntax": true,
+    "baseUrl": ".",
     "paths": {
+      "~": [
+        "./src"
+      ],
+      "~/*": [
+        "./src/*"
+      ],
       "~*": [
+        "./src/*"
+      ],
+      "@": [
+        "./src"
+      ],
+      "@/*": [
         "./src/*"
       ]
     },
-    "baseUrl": "."
-  }
+    "types": [
+      "wxt",
+      "node",
+      "chrome",
+      "vite/client"
+    ]
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    ".wxt/wxt.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".output",
+    ".wxt/tsconfig.json",
+    "build",
+    ".plasmo",
+    "coverage",
+    "web/dist",
+    "vite.web.config.ts"
+  ]
 }

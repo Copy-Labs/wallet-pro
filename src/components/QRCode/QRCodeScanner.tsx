@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { Button, Dialog, Flex } from "@radix-ui/themes"
 import { LucideScan } from "lucide-react"
 import React, { useState } from "react"
@@ -6,7 +7,7 @@ import {Scanner, useDevices} from "@yudiel/react-qr-scanner";
 export default function QRCodeScanner({ callback }: { callback: (arg: string) => void }) {
   const [openScanner, setOpenScanner] = useState<boolean>(false)
   // const ans = useDevices()
-  // console.log(ans)
+  // logger.debug(ans)
 
   return (
     <Dialog.Root>
@@ -51,7 +52,7 @@ export default function QRCodeScanner({ callback }: { callback: (arg: string) =>
             //     }
             //
             //     if (!!error) {
-            //       console.info(error)
+            //       logger.info(error)
             //     }
             //
             //     setOpenScanner(false)
@@ -63,7 +64,7 @@ export default function QRCodeScanner({ callback }: { callback: (arg: string) =>
             // />
 
             <Scanner
-              onScan={(result) => console.log(result)}
+              onScan={(result) => logger.debug(result)}
               styles={{
                 container: {
                   // background: "orangered",
@@ -81,11 +82,9 @@ export default function QRCodeScanner({ callback }: { callback: (arg: string) =>
                   width: "100%",
                   // height: "100%",
                   objectFit: "contain",
-                },
-                finderBorder: 0
+                }
               }}
               components={{
-                audio: true,
                 finder: true,
                 torch: true,
                 onOff: true,

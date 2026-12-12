@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { toast } from "sonner"
 
 interface TransactionPromise {
@@ -21,7 +22,7 @@ class TransactionPromiseManager {
   }
 
   createTransactionPromise(txId: string, description: string): Promise<any> {
-    // console.log('[TransactionPromiseManager] Creating transaction promise', { txId, description })
+    // logger.debug('[TransactionPromiseManager] Creating transaction promise', { txId, description })
 
     const toastId = toast.loading(description, {
       id: txId,
@@ -48,7 +49,7 @@ class TransactionPromiseManager {
       }
 
       this.pendingPromises.set(txId, promiseData)
-      console.log('[TransactionPromiseManager] Registered pending promise', { txId })
+      logger.debug('[TransactionPromiseManager] Registered pending promise', { txId })
     })
 
     return promise
@@ -57,7 +58,7 @@ class TransactionPromiseManager {
   resolveTransactionPromise(txId: string, success: boolean, message?: string) {
     const promiseData = this.pendingPromises.get(txId)
     if (!promiseData) {
-      console.log('[TransactionPromiseManager] No pending promise found to resolve', { txId, success, message })
+      logger.debug('[TransactionPromiseManager] No pending promise found to resolve', { txId, success, message })
       return
     }
 
@@ -77,7 +78,7 @@ class TransactionPromiseManager {
       }
     } finally {
       this.pendingPromises.delete(txId)
-      console.log('[TransactionPromiseManager] Cleared pending promise', { txId })
+      logger.debug('[TransactionPromiseManager] Cleared pending promise', { txId })
     }
   }
 

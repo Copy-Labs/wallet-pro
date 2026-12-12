@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { Avatar, Badge, Card, Flex, Strong, Text } from '@radix-ui/themes';
 import React from 'react';
 import {useChainList} from "~hooks/useChainList";
@@ -29,7 +30,7 @@ export const CustomChainItem = (
     error: chainListError,
   } = useChainList();
 
-  console.log("Custom Chain Item:: Item", item);
+  logger.debug("Custom Chain Item:: Item", item);
 
   const chainItem = chainListData?.find((it) => it.chainId === item.id);
 

@@ -1,5 +1,7 @@
 import { Select } from '@radix-ui/themes';
 import { useEffect, useRef, useState } from 'react';
+import type { Chain } from 'viem';
+import { E_NetworkType } from '~types/network';
 
 // Define the NetworkList interface
 interface I_NetworkList {

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Wallet Pro promo tile</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html, body {
+        width: 440px;
+        height: 280px;
+        overflow: hidden;
+        background: #0d0d0d;
+        color: #f5f5f5;
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .tile {
+        position: relative;
+        width: 440px;
+        height: 280px;
+        padding: 28px 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        background:
+          radial-gradient(60% 80% at 85% 15%, rgba(70, 167, 88, 0.22), transparent 70%),
+          radial-gradient(50% 60% at 10% 100%, rgba(70, 167, 88, 0.08), transparent 70%),
+          #0d0d0d;
+        border: 1px solid #262626;
+      }
+
+      .copy { max-width: 236px; }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border: 1px solid #2e2e2e;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 500;
+        color: #a3a3a3;
+        letter-spacing: 0.02em;
+        margin-bottom: 14px;
+      }
+
+      .badge .dot {
+        width: 6px; height: 6px; border-radius: 999px; background: #46a758;
+        box-shadow: 0 0 8px rgba(70, 167, 88, 0.9);
+      }
+
+      h1 {
+        font-size: 34px;
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+
+      h1 .pro { color: #46a758; }
+
+      .tagline {
+        font-size: 13px;
+        line-height: 1.45;
+        color: #a3a3a3;
+        margin-bottom: 16px;
+      }
+
+      .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #46a758;
+        color: #06120a;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 7px 12px;
+        border-radius: 8px;
+      }
+
+      /* Mini popup mockup */
+      .mock {
+        width: 150px;
+        height: 222px;
+        flex: 0 0 auto;
+        border-radius: 16px;
+        border: 1px solid #2a2a2a;
+        background: linear-gradient(180deg, #171717 0%, #121212 100%);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        transform: rotate(3deg);
+      }
+
+      .mock-head { display: flex; align-items: center; justify-content: space-between; }
+      .mock-title { font-size: 9px; font-weight: 600; color: #e5e5e5; }
+      .mock-dot { width: 14px; height: 14px; border-radius: 999px; background: #262626; border: 1px solid #333; }
+
+      .mock-balance {
+        border-radius: 10px;
+        border: 1px solid #262626;
+        background: #1a1a1a;
+        padding: 9px;
+      }
+      .mock-label { font-size: 7px; color: #8a8a8a; margin-bottom: 3px; }
+      .mock-amount { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+      .mock-fiat { font-size: 7px; color: #46a758; margin-top: 2px; }
+
+      .mock-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .mock-action {
+        border-radius: 8px; background: #1e1e1e; border: 1px solid #2a2a2a;
+        height: 34px; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 3px; font-size: 6.5px; color: #b8b8b8;
+      }
+      .mock-action .glyph { width: 12px; height: 12px; border-radius: 4px; background: #46a758; opacity: 0.85; }
+      .mock-action.alt .glyph { background: #3a3a3a; }
+
+      .mock-rows { display: flex; flex-direction: column; gap: 5px; margin-top: 1px; }
+      .mock-row {
+        display: flex; align-items: center; gap: 5px;
+        background: #161616; border: 1px solid #242424; border-radius: 7px; padding: 5px 6px;
+      }
+      .mock-avatar { width: 12px; height: 12px; border-radius: 999px; background: #2f2f2f; }
+      .mock-avatar.g { background: rgba(70, 167, 88, 0.5); }
+      .mock-line { height: 4px; border-radius: 2px; background: #2b2b2b; flex: 1; }
+      .mock-line.short { flex: 0 0 22px; }
+    </style>
+  </head>
+  <body>
+    <div class="tile">
+      <div class="copy">
+        <div class="badge"><span class="dot"></span> Browser extension · Open source</div>
+        <h1>Wallet <span class="pro">Pro</span></h1>
+        <p class="tagline">Your wallet, in the open. Smart accounts, gas sponsorship, any dApp.</p>
+        <div class="cta">Add to browser →</div>
+      </div>
+
+      <div class="mock">
+        <div class="mock-head">
+          <span class="mock-title">Wallet Pro</span>
+          <span class="mock-dot"></span>
+        </div>
+        <div class="mock-balance">
+          <div class="mock-label">Total balance</div>
+          <div class="mock-amount">1.284 ETH</div>
+          <div class="mock-fiat">≈ $4,120.10</div>
+        </div>
+        <div class="mock-actions">
+          <div class="mock-action"><span class="glyph"></span>Send</div>
+          <div class="mock-action alt"><span class="glyph"></span>Receive</div>
+          <div class="mock-action alt"><span class="glyph"></span>Swap</div>
+        </div>
+        <div class="mock-rows">
+          <div class="mock-row"><span class="mock-avatar g"></span><span class="mock-line"></span><span class="mock-line short"></span></div>
+          <div class="mock-row"><span class="mock-avatar"></span><span class="mock-line"></span><span class="mock-line short"></span></div>
+          <div class="mock-row"><span class="mock-avatar g"></span><span class="mock-line"></span><span class="mock-line short"></span></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

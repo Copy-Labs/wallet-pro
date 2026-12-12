@@ -16,9 +16,11 @@ export interface RPCProvider {
 }
 
 // API Keys from environment
-const ALCHEMY_API_KEY = process.env.PLASMO_PUBLIC_ALCHEMY_API_KEY || ''
-const ANKR_API_KEY = process.env.PLASMO_PUBLIC_ANKR_API_KEY || ''
-const INFURA_API_KEY = process.env.PLASMO_PUBLIC_INFURA_API_KEY || ''
+const RPC_PROXY_URL = import.meta.env.WXT_RPC_PROXY_URL || ''
+// Empty when the proxy is configured so the key literal is tree-shaken away.
+const ALCHEMY_API_KEY = RPC_PROXY_URL ? '' : import.meta.env.WXT_ALCHEMY_API_KEY || ''
+const ANKR_API_KEY = import.meta.env.WXT_ANKR_API_KEY || ''
+const INFURA_API_KEY = import.meta.env.WXT_INFURA_API_KEY || ''
 
 // RPC Provider configurations
 export const SUPPORTED_RPC_PROVIDERS: Record<RpcProviderType, RPCProvider> = {
@@ -43,6 +45,7 @@ export const SUPPORTED_RPC_PROVIDERS: Record<RpcProviderType, RPCProvider> = {
       }
       const network = networkMap[chainId]
       if (!network) throw new Error(`Unsupported chain for Alchemy: ${chainId}`)
+      if (RPC_PROXY_URL) return `${RPC_PROXY_URL.replace(/\/$/, '')}/alchemy/${chainId}`
       return `https://${network}${ALCHEMY_API_KEY}`
     }
   },

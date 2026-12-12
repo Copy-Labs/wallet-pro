@@ -1,6 +1,6 @@
 import { ethers } from 'ethers';
 
-export interface RPCTestResult {
+export interface ManualRPCTestResult {
   url: string;
   reliability: number; // percentage of successful requests
   latency: number; // average latency in ms
@@ -11,7 +11,7 @@ export interface RPCTestResult {
 export async function testRPCReliabilityManual(
   rpcUrl: string,
   testCount = 5
-): Promise<RPCTestResult> {
+): Promise<ManualRPCTestResult> {
   let successfulRequests = 0;
   let totalLatency = 0;
   let lastError: any = null;

@@ -76,7 +76,7 @@ export function Toast({ id, type, title, description, duration = 5000, onClose }
           {getIcon()}
         </Flex>
 
-        <Flex direction="column" gap="1" flex="1">
+        <Flex direction="column" gap="1" style={{ flex: 1 }}>
           <Text size="3" weight="medium">
             {title}
           </Text>

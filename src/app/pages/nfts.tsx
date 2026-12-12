@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import {
   Box,
@@ -50,7 +51,7 @@ export function NFTsPage() {
         const userNfts = await fetchNFTsForOwner(activeAccount.address, selectedNetwork)
         setNfts(userNfts)
       } catch (error) {
-        console.error("Error fetching NFTs:", error)
+        logger.error("Error fetching NFTs:", error)
         setNfts([])
       } finally {
         setIsLoading(false)
@@ -70,7 +71,7 @@ export function NFTsPage() {
       const userNfts = await fetchNFTsForOwner(activeAccount.address, selectedNetwork)
       setNfts(userNfts)
     } catch (error) {
-      console.error("Error refreshing NFTs:", error)
+      logger.error("Error refreshing NFTs:", error)
       setNfts([])
     } finally {
       setNftsLoading(false)

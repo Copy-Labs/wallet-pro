@@ -1,3 +1,6 @@
+import { logger } from "~utils/logger"
+import { captureAnalytics } from "~services/analytics"
+import type { Chain } from "viem"
 import React, {useState} from "react"
 import {Send, Copy, Check, ArrowRight} from "lucide-react"
 import {
@@ -27,7 +30,6 @@ import { getChainById, defaultChain } from "~/config/chains"
 import {shortenAddress, toDecimalPlace} from "~/utils"
 import type { WalletAccount } from "~/types/account"
 import CopyTextComponent from "~components/CopyToClipboard";
-import posthog from "posthog-js";
 import {DEFAULT_GAS_MANAGER_POLICY_ID, saveGasSponsorshipSettings} from "~config/gasManager";
 import {SPONSORED_TESTNET_CHAINS_IDS} from "~config/constant";
 
@@ -62,7 +64,7 @@ export function SendDetailsPage() {
   const [networkQualifiesForSponsorship, setNetworkQualifiesForSponsorship] = React.useState<boolean | null>(null)
   const [gasSettingsSaved, setGasSettingsSaved] = useState(false)
 
-  posthog.capture('send page', { property: 'Sending details page' })
+  captureAnalytics('send page', { property: 'Sending details page' })
 
   // Get accounts from navigation state - support both internal and external transfers
   const { fromAccount, toAccount, recipientAddress } = location.state as {
@@ -100,7 +102,7 @@ export function SendDetailsPage() {
     try {
       const chainId = await getSelectedNetwork()
 
-      let chain = defaultChain
+      let chain: Chain = defaultChain
       if (chainId) {
         // Check if it's a custom network first
         const customNetwork = await getCustomNetworkByChainId(chainId)
@@ -132,7 +134,7 @@ export function SendDetailsPage() {
       const usd = (parseFloat(balance) * ethPriceUSD).toFixed(2)
       setUsdValue(`$${usd}`)
     } catch (error) {
-      console.error("Error loading balance:", error)
+      logger.error("Error loading balance:", error)
       setMaxBalance("0")
       setUsdValue("$0.00")
     }
@@ -168,7 +170,7 @@ export function SendDetailsPage() {
     setSendError("")
 
     try {
-      const recipientAddr = recipientAddress || toAccount.address as `0x${string}`
+      const recipientAddr = (recipientAddress || toAccount.address) as `0x${string}`
       const useSponsor = sponsorshipCheck.canSponsor
       const txHash = await sendEth(fromAccount.id, recipientAddr, actualEthAmount, useSponsor)
 
@@ -340,7 +342,7 @@ export function SendDetailsPage() {
       toast.success('Gas sponsorship settings saved successfully')
       setGasSettingsSaved(true)
     } catch (error) {
-      console.error('Failed to save gas settings:', error)
+      logger.error('Failed to save gas settings:', error)
       toast.error('Failed to save gas sponsorship settings')
     } finally {}
   }

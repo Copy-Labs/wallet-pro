@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { WalletHeader } from "~components/wallet/wallet-header"
@@ -27,7 +28,7 @@ export function CustomNetworksPage() {
       networks.sort((a, b) => b.dateAdded - a.dateAdded)
       setCustomNetworks(networks)
     } catch (error) {
-      console.error('Failed to load custom networks:', error)
+      logger.error('Failed to load custom networks:', error)
     } finally {
       setLoading(false)
     }
@@ -39,7 +40,7 @@ export function CustomNetworksPage() {
         await deleteCustomNetwork(networkId)
         await loadCustomNetworks()
       } catch (error) {
-        console.error('Failed to delete network:', error)
+        logger.error('Failed to delete network:', error)
         alert('Failed to delete network. Please try again.')
       }
     }
@@ -60,7 +61,7 @@ export function CustomNetworksPage() {
 
       await loadCustomNetworks()
     } catch (error) {
-      console.error('Failed to test connectivity:', error)
+      logger.error('Failed to test connectivity:', error)
       await updateCustomNetworkStatus(network.id, 'offline')
       await loadCustomNetworks()
     } finally {

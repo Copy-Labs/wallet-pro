@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Unlock Screen
  * Password entry to unlock wallet
@@ -22,7 +23,7 @@ interface Props {
 }
 
 // const isTab = getUiType().isTab;
-// console.log("isTab", isTab);
+// logger.debug("isTab", isTab);
 
 const enhancedUiType = getEnhancedUiType();
 
@@ -213,7 +214,7 @@ function Unlock() {
             <Text color={'gray'} size={'2'}>
               Forgot your password?{" "}
               <a
-                href="/tabs/recover.html"
+                href="/recover.html"
                 className="text-grass10 hover:text-grassA10 font-medium"
               >
                 Recover wallet
@@ -292,7 +293,7 @@ function Unlock() {
               <p className="text-sm text-gray-600">
                 Forgot your password?{" "}
                 <a
-                  href="/tabs/recover.html"
+                  href="/recover.html"
                   className="text-purple-600 hover:text-purple-700 font-medium"
                 >
                   Recover wallet

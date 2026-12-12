@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import {CHECK_METAMASK_INSTALLED_URL, IS_CHROME} from "~config/constant";
 
 const UI_TYPE = {
@@ -160,7 +161,7 @@ export const fetchEthPrice = async () => {
     const data = await response.json();
     return (data as unknown as any).ethereum.usd;
   } catch (error) {
-    console.error("Failed to fetch ETH price", error);
+    logger.error("Failed to fetch ETH price", error);
     return null;
   }
 };
@@ -168,19 +169,20 @@ export const fetchEthPrice = async () => {
 export const findTickerByName = (name: string): string | undefined => {
   /*
   const ethereumTicker = findTickerByName("Ethereum");
-  console.log(ethereumTicker); // Output: "ETH"
+  logger.debug(ethereumTicker); // Output: "ETH"
   */
   // const token = Object.values(TokenDetailsMapping).find(
   //   (token) => token.name === name
   // );
   // return token?.ticker; // Return the ticker if found
+  return undefined
 };
 
 export const toCamelCase = (input: string): string => {
   /*
   // Examples:
-  console.log(toCamelCase("Base Sepolia")); // Output: "baseSepolia"
-  console.log(toCamelCase("Ethereum Mainnet")); // Output: "ethereumMainnet"
+  logger.debug(toCamelCase("Base Sepolia")); // Output: "baseSepolia"
+  logger.debug(toCamelCase("Ethereum Mainnet")); // Output: "ethereumMainnet"
   */
   return input
     .split(" ") // Split the string into words

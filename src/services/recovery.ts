@@ -8,7 +8,9 @@ import { HDKey } from '@scure/bip32'
 import { privateKeyToAccount } from 'viem/accounts'
 import browser from 'webextension-polyfill'
 import { encryptWithPassword, decryptWithPassword } from './encryption'
-import type { WalletAccount } from '~/types/account'
+import { encryptString, decryptString } from './keyVault'
+import type { EncryptedKey, WalletAccount } from '~/types/account'
+import { logger } from '~utils/logger'
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -47,7 +49,7 @@ export function derivePrivateKeyFromSeed(mnemonic: string, index: number = 0): s
   const seed = mnemonicToSeedSync(mnemonic)
 
   // Create HD key from seed
-  const hdKey = HDKey.fromMasterSeed(seed)
+  const hdKey = HDKey.fromMasterSeed(new Uint8Array(seed))
 
   // Derive key at path
   const path = `${ETHEREUM_DERIVATION_PATH}/${index}`
@@ -87,39 +89,74 @@ export function deriveAccountsFromSeed(
 }
 
 /**
- * Save encrypted seed phrase
+ * Decode the stored mnemonic payload. New backups are vault-encrypted
+ * (`{ version: 2, ciphertext }`); older ones are the base64 blob produced by
+ * `encryptWithPassword`.
  */
-export async function saveSeedPhrase(mnemonic: string, password: string): Promise<void> {
+function parseStoredMnemonic(stored: unknown): EncryptedKey | string {
+  if (typeof stored !== 'string') {
+    throw new Error('No seed phrase found')
+  }
+  try {
+    const parsed = JSON.parse(stored)
+    if (parsed && parsed.version === 2 && typeof parsed.ciphertext === 'string') {
+      return parsed as EncryptedKey
+    }
+  } catch {
+    // legacy base64 payload, not JSON
+  }
+  return stored
+}
+
+/**
+ * Save the seed phrase encrypted with the wallet vault key.
+ * The vault must be unlocked (i.e. the wallet is unlocked).
+ */
+export async function saveSeedPhrase(mnemonic: string, _password?: string): Promise<void> {
   if (!validateMnemonic(mnemonic)) {
     throw new Error('Invalid seed phrase')
   }
 
-  // Encrypt mnemonic with password
-  const encrypted = await encryptWithPassword(mnemonic, password)
+  const encrypted = await encryptString(mnemonic)
 
-  // Save to storage
   await browser.storage.local.set({
-    [STORAGE_KEYS.ENCRYPTED_MNEMONIC]: encrypted,
+    [STORAGE_KEYS.ENCRYPTED_MNEMONIC]: JSON.stringify(encrypted),
     [STORAGE_KEYS.HAS_BACKUP]: true,
     [STORAGE_KEYS.BACKUP_TIMESTAMP]: Date.now()
   })
 
-  console.log('[Recovery] Seed phrase saved and encrypted')
+  logger.debug('[Recovery] Seed phrase saved and encrypted')
 }
 
 /**
- * Retrieve and decrypt seed phrase
+ * Retrieve and decrypt the seed phrase.
+ *
+ * The password is only needed for legacy backups; they are re-encrypted with
+ * the vault key on first read.
  */
-export async function getSeedPhrase(password: string): Promise<string> {
+export async function getSeedPhrase(password?: string): Promise<string> {
   const result = await browser.storage.local.get(STORAGE_KEYS.ENCRYPTED_MNEMONIC)
-  const encrypted = result[STORAGE_KEYS.ENCRYPTED_MNEMONIC]
+  const stored = result[STORAGE_KEYS.ENCRYPTED_MNEMONIC]
 
-  if (!encrypted) {
+  if (!stored) {
     throw new Error('No seed phrase found')
   }
 
-  // Decrypt mnemonic
-  const mnemonic = await decryptWithPassword(encrypted, password)
+  const payload = parseStoredMnemonic(stored)
+
+  let mnemonic: string
+  if (typeof payload === 'string') {
+    if (!password) {
+      throw new Error('Password required to decrypt legacy seed backup')
+    }
+    mnemonic = await decryptWithPassword(payload, password)
+    if (validateMnemonic(mnemonic)) {
+      // Migrate to the vault while we have the plaintext
+      await saveSeedPhrase(mnemonic)
+    }
+  } else {
+    mnemonic = await decryptString(payload)
+  }
 
   if (!validateMnemonic(mnemonic)) {
     throw new Error('Decrypted seed phrase is invalid')
@@ -141,11 +178,15 @@ export async function hasSeedPhrase(): Promise<boolean> {
  */
 export async function getBackupTimestamp(): Promise<number | null> {
   const result = await browser.storage.local.get(STORAGE_KEYS.BACKUP_TIMESTAMP)
-  return result[STORAGE_KEYS.BACKUP_TIMESTAMP] || null
+  return (result[STORAGE_KEYS.BACKUP_TIMESTAMP] as number | undefined) || null
 }
 
 /**
  * Export account data (encrypted)
+ *
+ * Deliberately password-based rather than vault-based: the backup must be
+ * portable to a fresh install, where no vault key exists yet. It contains the
+ * wrapped vault key itself, so restoring it restores the whole vault.
  */
 export async function exportAccountData(password: string): Promise<string> {
   // Get all data from storage
@@ -184,9 +225,9 @@ export async function importAccountData(encryptedData: string, password: string)
     // Import data
     await browser.storage.local.set(importData.data)
 
-    console.log('[Recovery] Account data imported successfully')
+    logger.debug('[Recovery] Account data imported successfully')
   } catch (error) {
-    console.error('[Recovery] Import failed:', error)
+    logger.error('[Recovery] Import failed:', error)
     throw new Error('Failed to import account data - incorrect password or corrupted file')
   }
 }
@@ -196,7 +237,7 @@ export async function importAccountData(encryptedData: string, password: string)
  */
 export function createBackupFile(encryptedData: string): Blob {
   const backupData = {
-    name: 'Smart Wallet Pro Backup',
+    name: 'Wallet Pro Backup',
     version: '1.0',
     timestamp: Date.now(),
     data: encryptedData
@@ -253,7 +294,7 @@ export async function recoverFromSeedPhrase(
   // Save seed phrase
   await saveSeedPhrase(mnemonic, password)
 
-  console.log('[Recovery] Accounts recovered from seed phrase')
+  logger.debug('[Recovery] Accounts recovered from seed phrase')
 }
 
 /**
@@ -266,6 +307,6 @@ export async function deleteSeedPhrase(): Promise<void> {
     STORAGE_KEYS.BACKUP_TIMESTAMP
   ])
 
-  console.log('[Recovery] Seed phrase deleted')
+  logger.debug('[Recovery] Seed phrase deleted')
 }
 

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 interface BlockscoutChainInfo {
   chainId: number
   name: string
@@ -37,11 +38,11 @@ class BlockscoutRegistryService {
     }
 
     try {
-      console.log('[BlockScout Registry] Fetching latest chain registry...')
+      logger.debug('[BlockScout Registry] Fetching latest chain registry...')
       const response = await fetch(this.REGISTRY_URL, {
         headers: {
           'Cache-Control': 'no-cache',
-          'User-Agent': 'SmartWalletPro/1.0'
+          'User-Agent': 'WalletPro/1.0'
         }
       })
 
@@ -69,21 +70,21 @@ class BlockscoutRegistryService {
       )
 
       this.lastFetch = Date.now()
-      console.log(`[BlockScout Registry] ✅ Loaded ${Object.keys(this.registry).length} BlockScout chains`)
+      logger.debug(`[BlockScout Registry] ✅ Loaded ${Object.keys(this.registry).length} BlockScout chains`)
 
       return this.registry
 
     } catch (error) {
-      console.error('[BlockScout Registry] Failed to fetch BlockScout registry:', error)
+      logger.error('[BlockScout Registry] Failed to fetch BlockScout registry:', error)
 
       // Return cached data if available, even if stale
       if (this.registry) {
-        console.log('[BlockScout Registry] Returning stale registry data due to network error')
+        logger.debug('[BlockScout Registry] Returning stale registry data due to network error')
         return this.registry
       }
 
       // Ultimate fallback: empty registry
-      console.log('[BlockScout Registry] No cached data available, returning empty registry')
+      logger.debug('[BlockScout Registry] No cached data available, returning empty registry')
       return {}
     }
   }

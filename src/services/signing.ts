@@ -1,9 +1,11 @@
+import { logger } from "~utils/logger"
 /**
  * Signing Service
  * Handles message and transaction signing using EIP-7702
  */
 
 import { getAccountClient, getActiveAccount } from './wallet'
+import { getDecryptedPrivateKey } from './keyVault'
 import { getSelectedNetwork } from '~/utils/storage'
 import { getChainById, defaultChain } from '~/config/chains'
 import { hashMessage, type Hex, encodeFunctionData } from 'viem'
@@ -38,7 +40,7 @@ export async function signPersonalMessage(
   accountAddress: string
 ): Promise<string> {
   try {
-    console.log('[Signing] Personal sign request:', { message, accountAddress })
+    logger.debug('[Signing] Personal sign request:', { message, accountAddress })
 
     // Get active account
     const account = await getActiveAccount()
@@ -46,14 +48,13 @@ export async function signPersonalMessage(
       throw new Error('Account not found or mismatch')
     }
 
-    console.log('[Signing] Active account:', account)
 
     // Get current chain
     const chainId = await getSelectedNetwork()
-    console.log('[Signing] Selected network ID:', chainId)
+    logger.debug('[Signing] Selected network ID:', chainId)
 
     const chain = (chainId ? getChainById(chainId) : null) || defaultChain
-    console.log('[Signing] Using chain:', chain.name, chain.id)
+    logger.debug('[Signing] Using chain:', chain.name, chain.id)
 
     // Validate chain object
     if (!chain || !chain.id) {
@@ -61,20 +62,20 @@ export async function signPersonalMessage(
     }
 
     // Get account client
-    console.log('[Signing] Creating account client...')
+    logger.debug('[Signing] Creating account client...')
     const client = await getAccountClient(account.id, chain)
-    console.log('[Signing] Account client created:', client.account.address)
+    logger.debug('[Signing] Account client created:', client.account.address)
 
     // Sign the message
-    console.log('[Signing] Signing message...')
+    logger.debug('[Signing] Signing message...')
     const signature = await client.signMessage({
       message
     })
 
-    console.log('[Signing] Signature created:', signature)
+    logger.debug('[Signing] Signature created:', signature)
     return signature
   } catch (error) {
-    console.error('[Signing] Error signing personal message:', error)
+    logger.error('[Signing] Error signing personal message:', error)
     throw new Error(`Failed to sign message: ${error.message}`)
   }
 }
@@ -88,7 +89,7 @@ export async function signLegacy(
   accountAddress: string
 ): Promise<string> {
   try {
-    console.log('[Signing] Legacy sign request:', { message, accountAddress })
+    logger.debug('[Signing] Legacy sign request:', { message, accountAddress })
 
     // Get active account
     const account = await getActiveAccount()
@@ -96,14 +97,13 @@ export async function signLegacy(
       throw new Error('Account not found or mismatch')
     }
 
-    console.log('[Signing] Active account:', account)
 
     // Get current chain
     const chainId = await getSelectedNetwork()
-    console.log('[Signing] Selected network ID:', chainId)
+    logger.debug('[Signing] Selected network ID:', chainId)
 
     const chain = (chainId ? getChainById(chainId) : null) || defaultChain
-    console.log('[Signing] Using chain:', chain.name, chain.id)
+    logger.debug('[Signing] Using chain:', chain.name, chain.id)
 
     // Validate chain object
     if (!chain || !chain.id) {
@@ -111,21 +111,21 @@ export async function signLegacy(
     }
 
     // Get account client
-    console.log('[Signing] Creating account client...')
+    logger.debug('[Signing] Creating account client...')
     const client = await getAccountClient(account.id, chain)
-    console.log('[Signing] Account client created:', client.account.address)
+    logger.debug('[Signing] Account client created:', client.account.address)
 
     // For eth_sign, the message is already hashed (or should be treated as raw data)
     // We'll sign it as-is
-    console.log('[Signing] Signing raw message...')
+    logger.debug('[Signing] Signing raw message...')
     const signature = await client.signMessage({
       message: { raw: message as Hex }
     })
 
-    console.log('[Signing] Legacy signature created:', signature)
+    logger.debug('[Signing] Legacy signature created:', signature)
     return signature
   } catch (error) {
-    console.error('[Signing] Error signing legacy message:', error)
+    logger.error('[Signing] Error signing legacy message:', error)
     throw new Error(`Failed to sign message: ${error.message}`)
   }
 }
@@ -138,7 +138,7 @@ export async function signTypedData(
   typedData: any
 ): Promise<string> {
   try {
-    console.log('[Signing] Typed data sign request (EIP-7702):', { accountAddress })
+    logger.debug('[Signing] Typed data sign request (EIP-7702):', { accountAddress })
 
     // Get active account
     const account = await getActiveAccount()
@@ -149,17 +149,17 @@ export async function signTypedData(
     // Parse typed data if it's a string
     let parsedTypedData = typedData
     if (typeof typedData === 'string') {
-      console.log('[Signing] Parsing typed data from string...')
+      logger.debug('[Signing] Parsing typed data from string...')
       parsedTypedData = JSON.parse(typedData)
     }
 
     // Extract typed data components
     const { domain, types, primaryType, message } = parsedTypedData
-    console.log('[Signing] Signing with:', { domain, primaryType })
+    logger.debug('[Signing] Signing with:', { domain, primaryType })
 
     // For EIP-712 with EIP-7702, use the underlying EOA private key directly
     // The smart account delegates to the EOA, but for typed data, we sign with EOA
-    const eoaAccount = privateKeyToAccount(account.privateKey as Hex)
+    const eoaAccount = privateKeyToAccount(await getDecryptedPrivateKey(account.id))
 
     // Sign typed data directly with the EOA account
     const signature = await eoaAccount.signTypedData({
@@ -169,10 +169,10 @@ export async function signTypedData(
       message
     })
 
-    console.log('[Signing] Typed data signature created via EOA')
+    logger.debug('[Signing] Typed data signature created via EOA')
     return signature
   } catch (error) {
-    console.error('[Signing] Error signing typed data with EIP-7702:', error)
+    logger.error('[Signing] Error signing typed data with EIP-7702:', error)
     throw new Error(`Failed to sign typed data: ${error.message}`)
   }
 }
@@ -185,7 +185,7 @@ export async function signTransaction(
   transaction: any
 ): Promise<string> {
   try {
-    console.log('[Signing] Sign transaction request (EIP-7702):', { accountAddress, transaction })
+    logger.debug('[Signing] Sign transaction request (EIP-7702):', { accountAddress, transaction })
 
     // Get active account
     const account = await getActiveAccount()
@@ -223,10 +223,10 @@ export async function signTransaction(
       from: accountAddress as Hex,
     })
 
-    console.log('[Signing] Transaction submitted via EIP-7702:', result.preparedCallIds[0])
+    logger.debug('[Signing] Transaction submitted via EIP-7702:', result.preparedCallIds[0])
     return result.preparedCallIds[0]
   } catch (error) {
-    console.error('[Signing] Error signing transaction with EIP-7702:', error)
+    logger.error('[Signing] Error signing transaction with EIP-7702:', error)
     throw new Error(`Failed to sign transaction: ${error.message}`)
   }
 }
@@ -239,7 +239,7 @@ export async function sendTransaction(
   transaction: any
 ): Promise<string> {
   try {
-    console.log('[Signing] Send transaction request:', { accountAddress, transaction })
+    logger.debug('[Signing] Send transaction request:', { accountAddress, transaction })
 
     // Get active account
     const account = await getActiveAccount()
@@ -247,14 +247,13 @@ export async function sendTransaction(
       throw new Error('Account not found or mismatch')
     }
 
-    console.log('[Signing] Active account:', account)
 
     // Get current chain
     const chainId = await getSelectedNetwork()
-    console.log('[Signing] Selected network ID:', chainId)
+    logger.debug('[Signing] Selected network ID:', chainId)
 
     const chain = (chainId ? getChainById(chainId) : null) || defaultChain
-    console.log('[Signing] Using chain:', chain.name, chain.id)
+    logger.debug('[Signing] Using chain:', chain.name, chain.id)
 
     // Validate chain object
     if (!chain || !chain.id) {
@@ -262,7 +261,7 @@ export async function sendTransaction(
     }
 
     // Validate transaction
-    console.log('[Signing] Raw transaction object:', JSON.stringify(transaction, null, 2))
+    logger.debug('[Signing] Raw transaction object:', JSON.stringify(transaction, null, 2))
 
     if (!transaction.to && !transaction.data) {
       throw new Error('Transaction must have either "to" address or "data"')
@@ -275,30 +274,30 @@ export async function sendTransaction(
       data: (transaction.data as Hex) || '0x',
     }
 
-    console.log('[Signing] Prepared transaction:', {
+    logger.debug('[Signing] Prepared transaction:', {
       to: tx.to,
       value: tx.value.toString(),
       data: tx.data
     })
 
-    console.log('[Signing] Sending transaction...')
+    logger.debug('[Signing] Sending transaction...')
 
     let txHash: string
 
     // Handle contract deployment separately
     if (!tx.to) {
-      console.log('[Signing] Detected contract deployment')
+      logger.debug('[Signing] Detected contract deployment')
       txHash = await handleContractDeployment(account, chain, tx)
     } else {
       // Regular transaction with gas sponsorship fallback
-      console.log('[Signing] Sending regular transaction with sponsorship fallback...')
+      logger.debug('[Signing] Sending regular transaction with sponsorship fallback...')
       txHash = await sendTransactionWithGasFallback(account, chain, tx)
     }
 
-    console.log('[Signing] Transaction sent:', txHash)
+    logger.debug('[Signing] Transaction sent:', txHash)
     return txHash
   } catch (error) {
-    console.error('[Signing] Error sending transaction:', error)
+    logger.error('[Signing] Error sending transaction:', error)
     throw new Error(`Failed to send transaction: ${error.message}`)
   }
 }
@@ -314,7 +313,7 @@ async function handleContractDeployment(
   // Get EIP-7702 account client
   const client = await getAccountClient(account.id, chain)
 
-  console.log('[Signing] Using EIP-7702 contract deployment')
+  logger.debug('[Signing] Using EIP-7702 contract deployment')
 
   // For contract deployment in EIP-7702, we can deploy directly
   // The smart account will handle delegation automatically
@@ -328,7 +327,7 @@ async function handleContractDeployment(
     from: account.address,
   })
 
-  console.log('[Signing] Contract deployment submitted:', result.preparedCallIds[0])
+  logger.debug('[Signing] Contract deployment submitted:', result.preparedCallIds[0])
   return result.preparedCallIds[0]
 }
 
@@ -343,7 +342,7 @@ async function sendTransactionWithGasFallback(
   // Get EIP-7702 account client
   const client = await getAccountClient(account.id, chain)
 
-  console.log('[Signing] Sending transaction with EIP-7702 gas sponsorship...')
+  logger.debug('[Signing] Sending transaction with EIP-7702 gas sponsorship...')
 
   // Use sendCalls with paymaster service for gas sponsorship
   const capabilities: any = { eip7702Auth: true }
@@ -364,7 +363,7 @@ async function sendTransactionWithGasFallback(
     from: account.address
   })
 
-  console.log('[Signing] Transaction submitted via EIP-7702:', result.preparedCallIds[0])
+  logger.debug('[Signing] Transaction submitted via EIP-7702:', result.preparedCallIds[0])
   return result.preparedCallIds[0]
 }
 
@@ -376,7 +375,7 @@ export async function estimateGas(
   transaction: any
 ): Promise<bigint> {
   try {
-    console.log('[Signing] Estimating gas for EIP-7702 transaction')
+    logger.debug('[Signing] Estimating gas for EIP-7702 transaction')
 
     // Get current chain
     const chainId = await getSelectedNetwork()
@@ -405,10 +404,10 @@ export async function estimateGas(
     const delegationOverhead = 15000n
     const totalGasEstimate = gasEstimate + delegationOverhead
 
-    console.log('[Signing] Gas estimated:', totalGasEstimate.toString())
+    logger.debug('[Signing] Gas estimated:', totalGasEstimate.toString())
     return totalGasEstimate
   } catch (error) {
-    console.error('[Signing] Error estimating gas with EIP-7702:', error)
+    logger.error('[Signing] Error estimating gas with EIP-7702:', error)
     throw new Error(`Failed to estimate gas: ${error.message}`)
   }
 }
@@ -441,7 +440,7 @@ export async function checkSponsorship(
 
     return false
   } catch (error) {
-    console.error('Error checking sponsorship:', error)
+    logger.error('Error checking sponsorship:', error)
     return false
   }
 }

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { WalletHeader } from "~components/wallet/wallet-header"
@@ -130,7 +131,7 @@ export function AddCustomNetworkPage() {
       // Navigate back to custom networks list
       navigate('/networks/custom')
     } catch (error) {
-      console.error('Failed to save custom network:', error)
+      logger.error('Failed to save custom network:', error)
       setValidation(prev => prev ? {
         ...prev,
         errors: { ...prev.errors, general: 'Failed to save network. Please try again.' }

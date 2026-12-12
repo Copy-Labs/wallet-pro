@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Test DApp - Smart Wallet Pro</title>
+    <title>Test DApp - Wallet Pro</title>
     <style>
         * {
             margin: 0;
@@ -205,7 +205,7 @@
 <body>
     <div class="container">
         <h1>🚀 Test DApp</h1>
-        <p class="subtitle">Test your Smart Wallet Pro extension with EIP-6963 support</p>
+        <p class="subtitle">Test your Wallet Pro extension with EIP-6963 support</p>
 
         <!-- Connection Status -->
         <div class="wallet-info">
@@ -448,7 +448,7 @@
                     return;
                 }
 
-                const message = 'Hello from Smart Wallet Pro Test DApp!';
+                const message = 'Hello from Wallet Pro Test DApp!';
                 log(`Requesting signature for: "${message}"`, 'info');
 
                 const signature = await provider.request({
@@ -476,7 +476,7 @@
                 // EIP-712 typed data example
                 const typedData = {
                     domain: {
-                        name: 'Smart Wallet Pro Test',
+                        name: 'Wallet Pro Test',
                         version: '1',
                         chainId: 11155111, // Sepolia
                         verifyingContract: '0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC'
@@ -502,7 +502,7 @@
                             name: 'Bob',
                             wallet: accounts[0]
                         },
-                        contents: 'Hello from Smart Wallet Pro!'
+                        contents: 'Hello from Wallet Pro!'
                     }
                 };
 
@@ -528,7 +528,7 @@
 
                 log('Requesting legacy signature...', 'info');
 
-                const message = 'Hello from Smart Wallet Pro Test DApp!';
+                const message = 'Hello from Wallet Pro Test DApp!';
                 const hexMessage = '0x' + Array.from(new TextEncoder().encode(message))
                     .map(b => b.toString(16).padStart(2, '0'))
                     .join('');

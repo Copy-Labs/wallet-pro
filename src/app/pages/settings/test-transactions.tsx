@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React from "react"
 import {
   ArrowLeftRight, ArrowUpRight, ArrowDownLeft, CheckCircle, XCircle, Clock, ExternalLink, Copy, Search, Zap,
@@ -72,9 +73,9 @@ export function SettingsTestTransactionsPage() {
   // Initialize available providers when network changes
   React.useEffect(() => {
     if (currentNetwork) {
-      console.log('Checking available providers for chain:', currentNetwork.id, currentNetwork.name)
+      logger.debug('Checking available providers for chain:', currentNetwork.id, currentNetwork.name)
       const available = getAvailableProviders(currentNetwork.id)
-      console.log('Available providers:', available)
+      logger.debug('Available providers:', available)
       setAvailableProviders(available)
 
       // Prefers Ankr as default, falls back to available[0]
@@ -91,7 +92,7 @@ export function SettingsTestTransactionsPage() {
     const unsubscribeNetwork = useUIStore.subscribe(
       (state) => state.selectedNetwork.id,
       async (newChainId) => {
-        console.log('Network changed in test page, reloading transactions for chain:', newChainId)
+        logger.debug('Network changed in test page, reloading transactions for chain:', newChainId)
         setTransactions([]) // Clear transactions when network changes
         setError(null)
       }
@@ -100,7 +101,7 @@ export function SettingsTestTransactionsPage() {
     const unsubscribeAccount = useUIStore.subscribe(
       (state) => state.activeAccount?.id,
       async (newAccountId) => {
-        console.log('Account changed in test page, clearing transactions')
+        logger.debug('Account changed in test page, clearing transactions')
         setTransactions([]) // Clear transactions when account changes
         setError(null)
       }
@@ -123,7 +124,7 @@ export function SettingsTestTransactionsPage() {
 
     try {
       const rpcUrl = getRpcUrl(currentNetwork, selectedProvider)
-      console.log("Test transaction", activeAccount, "using provider:", selectedProvider, "RPC URL:", rpcUrl)
+      logger.debug("Test transaction", activeAccount, "using provider:", selectedProvider, "RPC URL:", rpcUrl)
       const normalizedTxs = await getTransactions(
         activeAccount.address,
         currentNetwork.id,
@@ -139,7 +140,7 @@ export function SettingsTestTransactionsPage() {
       const uiTransactions = normalizedTxs.map(convertNormalizedTransaction)
       setTransactions(uiTransactions)
     } catch (err) {
-      console.error('Error loading transactions:', err)
+      logger.error('Error loading transactions:', err)
       setError(err instanceof Error ? err.message : 'Failed to load transactions')
     } finally {
       setLoading(false)
@@ -239,7 +240,7 @@ export function SettingsTestTransactionsPage() {
                 </Text>
 
                 <div className="grid grid-cols-1 gap-2">
-                  {(availableProviders.length === 0 ? ['ankr', 'alchemy', 'infura', 'public'] : availableProviders).map((providerType) => {
+                  {(availableProviders.length === 0 ? (['ankr', 'alchemy', 'infura', 'public'] as RpcProviderType[]) : availableProviders).map((providerType) => {
                     const provider = SUPPORTED_RPC_PROVIDERS[providerType]
                     return (
                       <Card

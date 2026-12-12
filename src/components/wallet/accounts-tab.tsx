@@ -1,3 +1,5 @@
+import { logger } from "~utils/logger"
+import type { Chain } from "viem"
 import React, { useState, useEffect } from "react"
 import { Wallet, Plus, Check, Copy, MoreVertical } from "lucide-react"
 import type { WalletAccount, AccountBalance } from "~/types/account"
@@ -47,7 +49,7 @@ export function AccountsTab() {
     try {
       const chainId = await getSelectedNetwork()
 
-      let chain = defaultChain
+      let chain: Chain = defaultChain
       if (chainId) {
         // Check if it's a custom network first
         const customNetwork = await getCustomNetworkByChainId(chainId)
@@ -80,7 +82,7 @@ export function AccountsTab() {
 
       setBalances(newBalances)
     } catch (error) {
-      console.error("Error loading balances:", error)
+      logger.error("Error loading balances:", error)
     }
   }
 
@@ -88,7 +90,7 @@ export function AccountsTab() {
     try {
       await switchAccount(accountId)
     } catch (error) {
-      console.error("Error switching account:", error)
+      logger.error("Error switching account:", error)
     }
   }
 

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { ArrowLeft, Zap, DollarSign, CheckCircle, AlertTriangle } from "lucide-react"
@@ -34,7 +35,7 @@ export function SettingsGasPage() {
       const currentSettings = await getGasSponsorshipSettings()
       setSettings(currentSettings)
     } catch (error) {
-      console.error('Failed to load gas settings:', error)
+      logger.error('Failed to load gas settings:', error)
       toast.error('Failed to load gas sponsorship settings')
     } finally {
       setLoading(false)
@@ -47,7 +48,7 @@ export function SettingsGasPage() {
       await saveGasSponsorshipSettings(settings)
       toast.success('Gas sponsorship settings saved successfully')
     } catch (error) {
-      console.error('Failed to save gas settings:', error)
+      logger.error('Failed to save gas settings:', error)
       toast.error('Failed to save gas sponsorship settings')
     } finally {
       setSaving(false)

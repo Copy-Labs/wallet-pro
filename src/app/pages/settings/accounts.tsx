@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import {ArrowLeft, User, Trash2, Edit, Check, X, Plus, PenIcon} from "lucide-react"
@@ -9,8 +10,6 @@ import { BottomNavigation } from "~app/components/navigation"
 import { getAllAccounts, renameAccount, deleteAccount, createSmartAccount } from "~/services/wallet"
 import { useAccounts } from "~/store/ui-store"
 import type {WalletAccount} from "~/types/account"
-import { getSelectedNetwork } from "~/utils/storage"
-import { getChainById, defaultChain } from "~/config/chains"
 import { formatAddress } from "~/utils"
 import { toast } from "sonner"
 import {PageBody, PageContainer, PageHeader, PageHeading} from "~components/PageContainer";
@@ -57,7 +56,7 @@ export function SettingsAccountsPage() {
       await renameAccount(editingId, editName.trim())
       toast.success('Account renamed successfully')
     } catch (error) {
-      console.error('Failed to rename account:', error)
+      logger.error('Failed to rename account:', error)
       toast.error('Failed to rename account')
     } finally {
       setEditingId(null)
@@ -79,7 +78,7 @@ export function SettingsAccountsPage() {
       await deleteAccount(showDeleteDialog.account.id)
       toast.success('Account deleted successfully')
     } catch (error) {
-      console.error('Failed to delete account:', error)
+      logger.error('Failed to delete account:', error)
       toast.error('Failed to delete account')
     } finally {
       setShowDeleteDialog({ account: null })
@@ -91,15 +90,12 @@ export function SettingsAccountsPage() {
 
     setCreating(true)
     try {
-      const chainId = await getSelectedNetwork()
-      const chain = chainId ? getChainById(chainId) || defaultChain : defaultChain
-
-      await createSmartAccount(newAccountName.trim(), chain)
+      await createSmartAccount(newAccountName.trim())
       toast.success('New account created successfully')
       setNewAccountName("")
       setShowCreateDialog(false)
     } catch (error) {
-      console.error('Failed to create account:', error)
+      logger.error('Failed to create account:', error)
       toast.error('Failed to create account')
     } finally {
       setCreating(false)

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Approval Popup
  * Handles connection requests, transaction approvals, and signature requests
@@ -33,7 +34,7 @@ function ApprovalPopup() {
         const parsed = JSON.parse(decodeURIComponent(requestData))
         setRequest(parsed)
       } catch (error) {
-        console.error('Failed to parse request:', error)
+        logger.error('Failed to parse request:', error)
       }
     }
 
@@ -62,7 +63,7 @@ function ApprovalPopup() {
       // Close window
       window.close()
     } catch (error) {
-      console.error('Approval error:', error)
+      logger.error('Approval error:', error)
       setLoading(false)
     }
   }

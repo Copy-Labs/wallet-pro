@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React from "react"
 import {
   ArrowUpRight, ArrowDownLeft, XCircle, Clock, ExternalLink, Copy, Search, Zap,
@@ -55,7 +56,7 @@ function TransactionDetailsDialog({ tx }: { tx: any }) {
 
   // const chain = getChainById(tx.currentChainId)
   const chain = getNetworkByChainId(tx.currentChainId)
-  console.log("[TransactionDetailsDialog] getChain", chain)
+  logger.debug("[TransactionDetailsDialog] getChain", chain)
 
   return (
     <Dialog.Root>
@@ -422,7 +423,7 @@ export function TransactionsPage() {
   const [filter, setFilter] = React.useState<'all' | 'sent' | 'received' | 'swaps'>('all')
   const [currentChainId, setCurrentChainId] = React.useState<number>(11155111)
 
-  console.log("Filtered Transactions", filteredTransactions);
+  logger.debug("Filtered Transactions", filteredTransactions);
 
   React.useEffect(() => {
     loadData()
@@ -431,7 +432,7 @@ export function TransactionsPage() {
     const unsubscribeNetwork = useUIStore.subscribe(
       (state) => state.selectedNetwork.id,
       async (newChainId) => {
-        console.log('🗘 Network changed, reloading transactions for chain:', newChainId)
+        logger.debug('🗘 Network changed, reloading transactions for chain:', newChainId)
         await loadData()
       }
     )
@@ -458,7 +459,7 @@ export function TransactionsPage() {
       const chainId = await getSelectedNetwork()
       setCurrentChainId(chainId || 11155111)
     } catch (error) {
-      console.error("Error loading transaction data:", error)
+      logger.error("Error loading transaction data:", error)
     }
   }
 

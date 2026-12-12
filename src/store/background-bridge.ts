@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useUIStore } from './ui-store'
 import { getChainById, defaultChain } from '~/config/chains'
 import { getCustomNetworkByChainId } from '~/utils/storage'
@@ -50,7 +51,7 @@ async function handleBackgroundMessage(message: any, sender: any, sendResponse: 
     case 'NETWORK_CHANGED':
       // Handle network change after dapp approval
       if (message.data && message.data.chainId) {
-        console.log('[Background Bridge] Network changed to:', message.data.chainId)
+        logger.debug('[Background Bridge] Network changed to:', message.data.chainId)
 
         let targetChain = getChainById(message.data.chainId)
 
@@ -78,7 +79,7 @@ async function handleBackgroundMessage(message: any, sender: any, sendResponse: 
           store.setSelectedNetwork(targetChain)
           // Trigger balance refresh with the new network
           store.refreshBalances()
-          console.log('[Background Bridge] UI updated with new network:', targetChain.name)
+          logger.debug('[Background Bridge] UI updated with new network:', targetChain.name)
         }
       }
       break
@@ -92,7 +93,7 @@ async function handleBackgroundMessage(message: any, sender: any, sendResponse: 
 export function sendToBackground(message: any) {
   if (typeof chrome !== 'undefined' && chrome.runtime) {
     chrome.runtime.sendMessage(message).catch(error => {
-      console.warn('Failed to send message to background:', error)
+      logger.warn('Failed to send message to background:', error)
     })
   }
 }

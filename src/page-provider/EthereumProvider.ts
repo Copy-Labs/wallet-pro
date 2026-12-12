@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * EIP-1193 Ethereum Provider Implementation
  * This provider is injected into the web page context
@@ -111,7 +112,7 @@ export class EthereumProvider extends EventEmitter {
    * @deprecated Use eth_requestAccounts instead
    */
   public async enable(): Promise<string[]> {
-    console.warn('ethereum.enable() is deprecated. Use ethereum.request({ method: "eth_requestAccounts" }) instead.');
+    logger.warn('ethereum.enable() is deprecated. Use ethereum.request({ method: "eth_requestAccounts" }) instead.');
     return this.request({ method: 'eth_requestAccounts' }) as Promise<string[]>;
   }
 
@@ -123,7 +124,7 @@ export class EthereumProvider extends EventEmitter {
     payload: { id?: number; jsonrpc?: string; method: string; params?: unknown[] },
     callback: (error: Error | null, response?: any) => void
   ): void {
-    console.warn('ethereum.sendAsync() is deprecated. Use ethereum.request() instead.');
+    logger.warn('ethereum.sendAsync() is deprecated. Use ethereum.request() instead.');
     
     this.request({ method: payload.method, params: payload.params })
       .then((result) => {
@@ -146,7 +147,7 @@ export class EthereumProvider extends EventEmitter {
     methodOrPayload: string | { method: string; params?: unknown[] },
     paramsOrCallback?: unknown[] | ((error: Error | null, response?: any) => void)
   ): Promise<unknown> | void {
-    console.warn('ethereum.send() is deprecated. Use ethereum.request() instead.');
+    logger.warn('ethereum.send() is deprecated. Use ethereum.request() instead.');
 
     // Case 1: send(method, params)
     if (typeof methodOrPayload === 'string' && Array.isArray(paramsOrCallback)) {
@@ -222,13 +223,13 @@ export class EthereumProvider extends EventEmitter {
   _setChain(chainId: string | null, networkVersion?: string): void {
     // Defensive programming: don't allow null/undefined/invalid chainId to overwrite defaults
     if (!chainId || chainId === '0x0' || chainId === '0x' || chainId === null) {
-      console.warn('[EthereumProvider] Ignoring invalid chainId:', chainId, 'preserving current value:', this.chainId);
+      logger.warn('[EthereumProvider] Ignoring invalid chainId:', chainId, 'preserving current value:', this.chainId);
       return;
     }
 
     // Validate chainId format (should be hex string)
     if (typeof chainId !== 'string' || !chainId.startsWith('0x')) {
-      console.warn('[EthereumProvider] Invalid chainId format:', chainId, 'preserving current value:', this.chainId);
+      logger.warn('[EthereumProvider] Invalid chainId format:', chainId, 'preserving current value:', this.chainId);
       return;
     }
 
@@ -239,7 +240,7 @@ export class EthereumProvider extends EventEmitter {
     this.networkVersion = networkVersion || String(parseInt(chainId, 16));
 
     if (oldChainId !== chainId) {
-      console.log('[EthereumProvider] Chain changed from', oldChainId, 'to', chainId);
+      logger.debug('[EthereumProvider] Chain changed from', oldChainId, 'to', chainId);
       this.emit('chainChanged', chainId);
     }
 
@@ -266,7 +267,7 @@ export class EthereumProvider extends EventEmitter {
    */
   private async _syncInitialState(maxRetries: number = 5): Promise<void> {
     if (!this._bridge) {
-      console.warn('[EthereumProvider] No bridge available for initial state sync');
+      logger.warn('[EthereumProvider] No bridge available for initial state sync');
       return;
     }
 
@@ -274,14 +275,14 @@ export class EthereumProvider extends EventEmitter {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        console.log(`[EthereumProvider] Attempting initial state sync (attempt ${attempt}/${maxRetries})`);
+        logger.debug(`[EthereumProvider] Attempting initial state sync (attempt ${attempt}/${maxRetries})`);
 
         const state = await this._bridge.request({
           method: 'wallet_getInitialState'
         }) as any;
 
         if (state) {
-          console.log('[EthereumProvider] Received initial state:', state);
+          logger.debug('[EthereumProvider] Received initial state:', state);
 
           // Only update if we got valid data, otherwise preserve defaults
           if (state.chainId && state.chainId !== '0x0') {
@@ -296,26 +297,26 @@ export class EthereumProvider extends EventEmitter {
             this._setConnected(state.isConnected, state.chainId || this.chainId);
           }
 
-          console.log('[EthereumProvider] Initial state sync completed successfully');
+          logger.debug('[EthereumProvider] Initial state sync completed successfully');
           return;
         } else {
           throw new Error('Invalid initial state response');
         }
       } catch (error) {
         lastError = error;
-        console.warn(`[EthereumProvider] Initial state sync attempt ${attempt} failed:`, error.message);
+        logger.warn(`[EthereumProvider] Initial state sync attempt ${attempt} failed:`, error.message);
 
         if (attempt < maxRetries) {
           // Exponential backoff: 100ms, 200ms, 400ms, 800ms, 1600ms
           const delay = 100 * Math.pow(2, attempt - 1);
-          console.log(`[EthereumProvider] Retrying in ${delay}ms...`);
+          logger.debug(`[EthereumProvider] Retrying in ${delay}ms...`);
           await new Promise(resolve => setTimeout(resolve, delay));
         }
       }
     }
 
     // All retries failed - preserve default values and log warning
-    console.warn('[EthereumProvider] Initial state sync failed after all retries, keeping default values:', {
+    logger.warn('[EthereumProvider] Initial state sync failed after all retries, keeping default values:', {
       chainId: this.chainId,
       networkVersion: this.networkVersion,
       error: lastError?.message
@@ -342,9 +343,9 @@ export class EthereumProvider extends EventEmitter {
    * Debug method to log current state
    */
   _debugState(): void {
-    console.log('[EthereumProvider Debug]', this._getState());
+    logger.debug('[EthereumProvider Debug]', this._getState());
     if (this._bridge && typeof this._bridge.getStatus === 'function') {
-      console.log('[CommunicationBridge Debug]', this._bridge.getStatus());
+      logger.debug('[CommunicationBridge Debug]', this._bridge.getStatus());
     }
   }
 }

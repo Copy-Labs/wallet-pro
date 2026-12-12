@@ -24,12 +24,22 @@ export interface ChainData {
   }[];
 }
 
-const fetchChainList = async (): Promise<Record<string, ChainData>> => {
+// Consumers across the chainlist UI read a mix of legacy fields (chainSlug,
+// rpc entries as objects, ...) that the upstream payload does not type.
+// `any[]` keeps them compiling while the runtime shape is normalized below.
+const fetchChainList = async (): Promise<any[]> => {
   const response = await fetch('https://chainlist.org/rpcs.json');
   if (!response.ok) {
     throw new Error('Failed to fetch chain list');
   }
-  return response.json();
+
+  // The endpoint returns an object keyed by chain id; consumers expect an
+  // array, and the key is authoritative for chainId when the entry omits it.
+  const raw = (await response.json()) as Record<string, ChainData>;
+  return Object.entries(raw).map(([chainId, chain]) => ({
+    ...chain,
+    chainId: chain.chainId ?? Number(chainId)
+  }));
 };
 
 export const useChainList = () => {

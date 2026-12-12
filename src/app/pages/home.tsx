@@ -1,3 +1,5 @@
+import { logger } from "~utils/logger"
+import { captureAnalytics } from "~services/analytics"
 import { WalletHeader } from "~components/wallet/wallet-header"
 import { BottomNavigation } from "~app/components/navigation"
 import {
@@ -25,7 +27,6 @@ import { fetchAccountBalance } from "~services/balance";
 import {blockchainSymbolMapping} from "~config/constant";
 import type { TokenBalance, NFTBalance } from "~types/account";
 import { addCustomTokenForNetwork, validateCustomToken } from "~services/customTokens";
-import posthog from "posthog-js";
 import {TokenItemGrid} from "~components/token/TokenItem";
 import {Link, useNavigate} from "react-router-dom";
 import {Spinner} from "@radix-ui/themes/dist/esm";
@@ -60,7 +61,7 @@ export function HomePage() {
   const hasNfts = nfts && nfts.length > 0
 
   // Add posthog events
-  posthog.capture('walletpro home page', { property: 'Home page' })
+  captureAnalytics('walletpro home page', { property: 'Home page' })
 
   // Fetch balance and price on component mount and when dependencies change
   useEffect(() => {
@@ -85,7 +86,7 @@ export function HomePage() {
         const price = await fetchEthPrice()
         setEthPrice(price || 0)
       } catch (error) {
-        console.error("Error fetching balance:", error)
+        logger.error("Error fetching balance:", error)
         setCurrentBalance("0")
         setEthPrice(0)
         setTokens([])
@@ -109,7 +110,7 @@ export function HomePage() {
       const accountBalance = await fetchAccountBalance(activeAccount.address, selectedNetwork)
       setTokens(accountBalance.tokens)
     } catch (error) {
-      console.error("Error refreshing tokens:", error)
+      logger.error("Error refreshing tokens:", error)
       setTokens([])
     } finally {
       setTokensLoading(false)
@@ -120,7 +121,7 @@ export function HomePage() {
   const handleAddCustomToken = async (tokenData: { address: Address; symbol: string; decimals: number; name?: string }) => {
     const validationError = validateCustomToken(tokenData)
     if (validationError) {
-      console.error("Validation error:", validationError)
+      logger.error("Validation error:", validationError)
       // You might want to show this error to the user
       return
     }
@@ -130,7 +131,7 @@ export function HomePage() {
       // After adding, refresh the token list to include the new token
       refreshTokenBalances()
     } catch (error) {
-      console.error("Failed to add custom token:", error)
+      logger.error("Failed to add custom token:", error)
       // You might want to show this error to the user
     }
   }

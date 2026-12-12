@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import {parseEther, formatEther, type Address, type Hex, toHex} from "viem"
 import { createPublicClient, http, keccak256, toBytes, decodeEventLog, createWalletClient } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
@@ -8,10 +9,12 @@ import type {
   SponsorshipCheck
 } from "~/types/account"
 import { getAccountClient } from "~/services/wallet"
+import { getDecryptedPrivateKey } from "~/services/keyVault"
 import { TransactionLogger } from "~/services/transactionLogger"
 import { blockscoutRegistry, getBlockscoutApiUrl } from "~/services/blockscout-registry"
 import type { TransactionLog } from "~/services/transactionLogger"
 import {defaultChain} from "~config/chains";
+import {getAlchemyRpcUrl} from "~config/alchemy";
 import {SPONSORED_TESTNET_CHAINS_IDS} from "~config/constant";
 
 // Performance constants - optimized for 2-5s response
@@ -152,7 +155,7 @@ export async function estimateSendGas(
       throw new Error("Account not found")
     }
 
-    console.log('[Transaction] Estimating gas for EIP-7702:', {
+    logger.debug('[Transaction] Estimating gas for EIP-7702:', {
       from: account.address,
       to: recipient,
       amount,
@@ -177,11 +180,11 @@ export async function estimateSendGas(
     const delegationOverhead = 15000n // Additional gas for delegation
     const gasLimit = estimatedGas + delegationOverhead
 
-    console.log('[Transaction] Gas limit estimated:', gasLimit.toString())
+    logger.debug('[Transaction] Gas limit estimated:', gasLimit.toString())
 
     // Get current gas price
     const gasPrice = await publicClient.getGasPrice()
-    console.log('[Transaction] Gas price:', formatEther(gasPrice), 'ETH')
+    logger.debug('[Transaction] Gas price:', formatEther(gasPrice), 'ETH')
 
     // Calculate estimated cost
     const estimatedCost = gasLimit * gasPrice
@@ -191,7 +194,7 @@ export async function estimateSendGas(
     const ethPriceUSD = 3000
     const estimatedCostUSD = (parseFloat(estimatedCostEth) * ethPriceUSD).toFixed(2)
 
-    console.log('[Transaction] Estimated cost:', estimatedCostEth, 'ETH (~$' + estimatedCostUSD + ')')
+    logger.debug('[Transaction] Estimated cost:', estimatedCostEth, 'ETH (~$' + estimatedCostUSD + ')')
 
     return {
       gasLimit: gasLimit.toString(),
@@ -200,7 +203,7 @@ export async function estimateSendGas(
       estimatedCostUSD
     }
   } catch (error) {
-    console.error('[Transaction] Error estimating gas for EIP-7702:', error)
+    logger.error('[Transaction] Error estimating gas for EIP-7702:', error)
     throw new Error(`Failed to estimate gas: ${error.message}`)
   }
 }
@@ -239,14 +242,14 @@ export async function sendEth(
     const supportsSmartAccounts = await isChainAccountKitCompatible(chain.id)
 
     if (supportsSmartAccounts) {
-      console.log('[Transaction] Chain supports EIP-7702 - using smart account features')
+      logger.debug('[Transaction] Chain supports EIP-7702 - using smart account features')
       return await sendEthWithAccountKit(fromAccountId, recipient, amount, chain, useSponsor)
     } else {
-      console.log('[Transaction] Chain does not support EIP-7702 - falling back to regular send')
+      logger.debug('[Transaction] Chain does not support EIP-7702 - falling back to regular send')
       return await sendEthRegular(fromAccountId, recipient, amount, chain)
     }
   } catch (error) {
-    console.error('[Transaction] Error in sendEth selector:', error)
+    logger.error('[Transaction] Error in sendEth selector:', error)
     throw error
   }
 }
@@ -269,7 +272,7 @@ async function sendEthWithAccountKit(
     const stored = await (await import("~/utils/storage")).getStoredAccounts()
     const account = stored.accounts.find(acc => acc.id === fromAccountId)
 
-    console.log('[Transaction] Sending ETH via EIP-7702:', {
+    logger.debug('[Transaction] Sending ETH via EIP-7702:', {
       from: account?.address,
       to: recipient,
       amount,
@@ -320,7 +323,7 @@ async function sendEthWithAccountKit(
       from: account.address
     })
 
-    console.log('[Transaction] EIP-7702 transaction sent:', result.preparedCallIds)
+    logger.debug('[Transaction] EIP-7702 transaction sent:', result.preparedCallIds)
 
     const txId = result.preparedCallIds[0]
 
@@ -335,20 +338,20 @@ async function sendEthWithAccountKit(
 
     const promiseManager = TransactionPromiseManager.getInstance()
 
-    console.log('[Transaction] Initialized EIP-7702 transaction promise manager')
+    logger.debug('[Transaction] Initialized EIP-7702 transaction promise manager')
     // Fire-and-forget: background monitor will resolve this promise via tempId
     promiseManager.createTransactionPromise(
       tempId,
       "Transaction submitted, waiting for confirmation..."
     )
 
-    console.log('[Transaction] ✅ Created EIP-7702 transaction promise successfully (non-blocking)')
+    logger.debug('[Transaction] ✅ Created EIP-7702 transaction promise successfully (non-blocking)')
 
     // Start EIP-7702 monitoring with temp ID -> UserOp ID mapping
     const statusMonitor = TransactionStatusMonitor.getInstance()
     statusMonitor.monitorEip7702Transaction(tempId, txId)
 
-    console.log('[Transaction] Fetch EIP-7702 transaction status monitor:', statusMonitor)
+    logger.debug('[Transaction] Fetch EIP-7702 transaction status monitor:', statusMonitor)
 
     // Update transaction - we'll update the real hash when UserOp gets mined
     await TransactionLogger.updateTransaction(transactionId, {
@@ -358,7 +361,7 @@ async function sendEthWithAccountKit(
 
     return txId // Return UserOp ID for now
   } catch (error) {
-    console.error('[Transaction] Error sending ETH via EIP-7702:', error)
+    logger.error('[Transaction] Error sending ETH via EIP-7702:', error)
 
     // Try to update transaction status if we have an ID
     // Note: We don't have the transaction ID here in error case
@@ -385,7 +388,7 @@ async function sendEthRegular(
       throw new Error("Account not found")
     }
 
-    console.log('[Transaction] Sending ETH via regular RPC:', {
+    logger.debug('[Transaction] Sending ETH via regular RPC:', {
       from: account.address,
       to: recipient,
       amount,
@@ -410,7 +413,7 @@ async function sendEthRegular(
     })
 
     // Create wallet client with EOA account for transaction sending
-    const eoaAccount = privateKeyToAccount(account.privateKey as Hex)
+    const eoaAccount = privateKeyToAccount(await getDecryptedPrivateKey(account.id))
     const walletClient = createWalletClient({
       account: eoaAccount,
       chain,
@@ -426,7 +429,7 @@ async function sendEthRegular(
       kzg: undefined as any, // Explicitly set to undefined for regular ETH transfers
     } as any)
 
-    console.log('[Transaction] Regular RPC transaction sent:', txHash)
+    logger.debug('[Transaction] Regular RPC transaction sent:', txHash)
 
     // Create separate public client for receipt polling
     const publicClient = createPublicClient({
@@ -458,7 +461,7 @@ async function sendEthRegular(
     }
 
     if (receipt) {
-      console.log('[Transaction] Transaction confirmed via RPC polling')
+      logger.debug('[Transaction] Transaction confirmed via RPC polling')
 
       // Extract full blockchain data from receipt for complete enrichment
       const enrichmentData: any = {
@@ -480,7 +483,7 @@ async function sendEthRegular(
         if (!isNaN(blockNum)) enrichmentData.blockNumber = blockNum
       }
 
-      console.log('[Transaction] Enriching RPC transaction with blockchain data:', enrichmentData)
+      logger.debug('[Transaction] Enriching RPC transaction with blockchain data:', enrichmentData)
 
       // Update transaction log with complete data
       await TransactionLogger.updateTransaction(transactionId, enrichmentData)
@@ -488,7 +491,7 @@ async function sendEthRegular(
       return txHash
     } else {
       // Transaction submitted but not confirmed within timeout
-      console.warn('[Transaction] Transaction submitted but confirmation timed out')
+      logger.warn('[Transaction] Transaction submitted but confirmation timed out')
 
       await TransactionLogger.updateTransaction(transactionId, {
         onChainTxHash: txHash,
@@ -502,7 +505,7 @@ async function sendEthRegular(
       )
     }
   } catch (error) {
-    console.error('[Transaction] Error sending ETH via regular RPC:', error)
+    logger.error('[Transaction] Error sending ETH via regular RPC:', error)
 
     // Try to update transaction status if we have an ID
     // Note: We don't have the transaction ID here in error case
@@ -541,7 +544,7 @@ async function findFirstOutgoingBlock(
   currentBlock: number,
   client: any
 ): Promise<number> {
-  console.log(`[Transaction History] Finding first outgoing block for ${accountAddress}`)
+  logger.debug(`[Transaction History] Finding first outgoing block for ${accountAddress}`)
 
   // Binary search using MONOTONIC predicate: eth_getTransactionCount
   // This increases monotonically as the account sends more transactions
@@ -563,20 +566,20 @@ async function findFirstOutgoingBlock(
       const count = parseInt(countHex, 16) // Convert hex to decimal
 
       // DIAGNOSTIC LOGGING: Show what counts are returned for each block
-      console.log(`[Transaction History] Block ${mid.toString().padStart(8)}: Transaction count = ${count} (0x${countHex})`)
+      logger.debug(`[Transaction History] Block ${mid.toString().padStart(8)}: Transaction count = ${count} (0x${countHex})`)
 
       if (count > 0) {
         // Account has transacted by this block height
-        console.log(`[Transaction History] ✅ Found outgoing activity at block ${mid} (count: ${count})`)
+        logger.debug(`[Transaction History] ✅ Found outgoing activity at block ${mid} (count: ${count})`)
         activationBlock = mid
         right = mid - 1 // Search for earlier activation
       } else {
         // Account hasn't transacted by this block height
-        console.log(`[Transaction History] ❌ No outgoing activity at block ${mid} (count: ${count})`)
+        logger.debug(`[Transaction History] ❌ No outgoing activity at block ${mid} (count: ${count})`)
         left = mid + 1 // Search later blocks
       }
     } catch (error) {
-      console.log(`[Transaction History] Error checking block ${mid}:`, error)
+      logger.debug(`[Transaction History] Error checking block ${mid}:`, error)
       // If we can't check this block, search earlier (safer assumption)
       right = mid - 1
     }
@@ -587,7 +590,7 @@ async function findFirstOutgoingBlock(
         const BUFFER_BLOCKS = 30 * 43200 // 30 days instead of 14 to capture earlier receives
         activationBlock = Math.max(0, activationBlock - BUFFER_BLOCKS)
 
-  console.log(`[Transaction History] First outgoing activation block: ${activationBlock}`)
+  logger.debug(`[Transaction History] First outgoing activation block: ${activationBlock}`)
   return activationBlock
 }
 
@@ -600,7 +603,7 @@ async function findContractCreationBlock(
   currentBlock: number,
   client: any
 ): Promise<number> {
-  console.log(`[Transaction History] Finding contract creation block for ${accountAddress}`)
+  logger.debug(`[Transaction History] Finding contract creation block for ${accountAddress}`)
   let left = 0
   let right = currentBlock
   let found = false
@@ -627,10 +630,10 @@ async function findContractCreationBlock(
   }
 
   if (!found) {
-    console.log('[Transaction History] No contract code found for account')
+    logger.debug('[Transaction History] No contract code found for account')
     return Number.MAX_SAFE_INTEGER
   }
-  console.log(`[Transaction History] Contract creation block: ${resultBlock}`)
+  logger.debug(`[Transaction History] Contract creation block: ${resultBlock}`)
   return resultBlock
 }
 
@@ -643,7 +646,7 @@ async function findAccountActivationBlock(
   currentBlock: number,
   client: any
 ): Promise<number> {
-  console.log(`[Transaction History] Finding activation block for ${accountAddress} (AA/Smart Contract capable)`)
+  logger.debug(`[Transaction History] Finding activation block for ${accountAddress} (AA/Smart Contract capable)`)
 
   // Run both activation checks in parallel for performance
   const [firstOutgoing, contractCreation] = await Promise.all([
@@ -659,7 +662,7 @@ async function findAccountActivationBlock(
   const BUFFER_BLOCKS = 30 * 43200 // 30 days instead of 14 to capture earlier receives
   const activationWithBuffer = Math.max(0, earliestActivation - BUFFER_BLOCKS)
 
-  console.log(`[Transaction History] Activation breakdown:`, {
+  logger.debug(`[Transaction History] Activation breakdown:`, {
     firstOutgoing: firstOutgoing,
     contractCreation: contractCreation === Number.MAX_SAFE_INTEGER ? 'none' : contractCreation,
     earliest: earliestActivation,
@@ -673,8 +676,8 @@ async function findAccountActivationBlock(
  * Get last sync timestamp for account-chain pair
  */
 async function getLastSyncTime(accountId: string, chainId: number): Promise<number> {
-  const { Storage } = await import("@plasmohq/storage")
-  const storage = new Storage()
+  const { WalletStorage } = await import("~/utils/storageArea")
+  const storage = new WalletStorage("local")
   const key = `sync_${accountId}_${chainId}`
   const lastSync = await storage.get<number>(key)
   return lastSync || 0
@@ -684,8 +687,8 @@ async function getLastSyncTime(accountId: string, chainId: number): Promise<numb
  * Set last sync timestamp for account-chain pair
  */
 async function setLastSyncTime(accountId: string, chainId: number, timestamp: number = Date.now()) {
-  const { Storage } = await import("@plasmohq/storage")
-  const storage = new Storage()
+  const { WalletStorage } = await import("~/utils/storageArea")
+  const storage = new WalletStorage("local")
   const key = `sync_${accountId}_${chainId}`
   await storage.set(key, timestamp)
 }
@@ -717,7 +720,7 @@ function parseBlockscoutRegularTransaction(tx: any, chainId: number, accountAddr
       hasValidTimestamp &&
       Number.isFinite(tx?.block_number)
     )) {
-      console.log(`[BlockScout Regular] Skipping invalid transaction: ${tx.hash || 'unknown hash'}`)
+      logger.debug(`[BlockScout Regular] Skipping invalid transaction: ${tx.hash || 'unknown hash'}`)
       return null
     }
 
@@ -745,11 +748,11 @@ function parseBlockscoutRegularTransaction(tx: any, chainId: number, accountAddr
       return transaction
     }
 
-    console.error(`[BlockScout Regular] Missing required fields in transaction:`, tx.hash)
+    logger.error(`[BlockScout Regular] Missing required fields in transaction:`, tx.hash)
     return null
 
   } catch (error) {
-    console.log(`[BlockScout Regular] Error parsing transaction:`, error)
+    logger.debug(`[BlockScout Regular] Error parsing transaction:`, error)
     return null
   }
 }
@@ -774,7 +777,7 @@ function parseBlockscoutInternalTransaction(tx: any, chainId: number, accountAdd
       hasValidTimestamp &&
       Number.isFinite(tx?.block_number)
     )) {
-      console.log(`[BlockScout Internal] Skipping invalid transaction: ${tx.transaction_hash || 'unknown hash'}`)
+      logger.debug(`[BlockScout Internal] Skipping invalid transaction: ${tx.transaction_hash || 'unknown hash'}`)
       return null
     }
 
@@ -799,15 +802,15 @@ function parseBlockscoutInternalTransaction(tx: any, chainId: number, accountAdd
 
     // Final validation for required fields
     if (transaction.hash && transaction.from && transaction.to && Number.isFinite(transaction.blockNumber)) {
-      console.log(`[BlockScout Internal] ✅ Successfully parsed ${tx.type} transaction`)
+      logger.debug(`[BlockScout Internal] ✅ Successfully parsed ${tx.type} transaction`)
       return transaction
     }
 
-    console.error(`[BlockScout Internal] Missing required fields in transaction:`, tx.transaction_hash)
+    logger.error(`[BlockScout Internal] Missing required fields in transaction:`, tx.transaction_hash)
     return null
 
   } catch (error) {
-    console.log(`[BlockScout Internal] Error parsing transaction:`, error)
+    logger.debug(`[BlockScout Internal] Error parsing transaction:`, error)
     return null
   }
 }
@@ -842,7 +845,7 @@ function parseBlockscoutTransactions(data: any, chainId: number, accountAddress:
     return transactions
   }
 
-  console.log(`[BlockScout] Parsing ${data.items.length} transactions...`);
+  logger.debug(`[BlockScout] Parsing ${data.items.length} transactions...`);
 
   for (const item of data.items) {
     try {
@@ -854,31 +857,31 @@ function parseBlockscoutTransactions(data: any, chainId: number, accountAddress:
 
       if (tx.transaction_hash) {
         // Internal transaction - has 'transaction_hash' field
-        console.log(`[BlockScout] 🔍 Detected internal transaction (${tx.type || 'unknown type'})`)
+        logger.debug(`[BlockScout] 🔍 Detected internal transaction (${tx.type || 'unknown type'})`)
         parsedTx = parseBlockscoutInternalTransaction(tx, chainId, accountAddress)
       } else if (tx.hash) {
         // Regular transaction - has 'hash' field
-        console.log(`[BlockScout] 📝 Detected regular transaction`)
+        logger.debug(`[BlockScout] 📝 Detected regular transaction`)
         parsedTx = parseBlockscoutRegularTransaction(tx, chainId, accountAddress)
       } else {
-        console.error(`[BlockScout] ❓ Unknown transaction format - neither 'hash' nor 'transaction_hash' found:`, tx)
+        logger.error(`[BlockScout] ❓ Unknown transaction format - neither 'hash' nor 'transaction_hash' found:`, tx)
         continue
       }
 
       // Only include successfully parsed transactions
       if (parsedTx) {
         transactions.push(parsedTx)
-        console.log(`[BlockScout] ✅ Successfully parsed ${parsedTx.type} transaction: ${parsedTx.hash}`)
+        logger.debug(`[BlockScout] ✅ Successfully parsed ${parsedTx.type} transaction: ${parsedTx.hash}`)
       } else {
-        console.log(`[BlockScout] ❌ Failed to parse transaction`)
+        logger.debug(`[BlockScout] ❌ Failed to parse transaction`)
       }
 
     } catch (error) {
-      console.log(`[BlockScout] Error processing transaction:`, error)
+      logger.debug(`[BlockScout] Error processing transaction:`, error)
     }
   }
 
-  console.log(`[BlockScout] ✅ Total successfully parsed: ${transactions.length}`)
+  logger.debug(`[BlockScout] ✅ Total successfully parsed: ${transactions.length}`)
   return transactions
 }
 
@@ -897,7 +900,7 @@ async function syncTransactionsWithDB(transactions: Transaction[], accountId: st
       }
     }
   } catch (error) {
-    console.error('[Transaction] Error syncing to DB:', error)
+    logger.error('[Transaction] Error syncing to DB:', error)
   }
 }
 
@@ -907,12 +910,12 @@ async function syncTransactionsWithDB(transactions: Transaction[], accountId: st
 async function fetchFromBlockscout(chainId: number, accountAddress: string): Promise<Transaction[]> {
   const apiUrl = await getBlockscoutApiUrl(chainId)
   if (!apiUrl) {
-    console.log(`[BlockScout] Chain ${chainId} not supported`)
+    logger.debug(`[BlockScout] Chain ${chainId} not supported`)
     return []
   }
 
   try {
-    console.log(`[BlockScout] Fetching transactions for ${accountAddress} on chain ${chainId}`, { apiUrl })
+    logger.debug(`[BlockScout] Fetching transactions for ${accountAddress} on chain ${chainId}`, { apiUrl })
 
     // Fetch regular and internal transactions in parallel
     const [regularRes, internalRes] = await Promise.allSettled([
@@ -925,23 +928,23 @@ async function fetchFromBlockscout(chainId: number, accountAddress: string): Pro
     // Process regular transactions
     if (regularRes.status === 'fulfilled' && regularRes.value.ok) {
       const regularData = await regularRes.value.json()
-      console.log(`[BlockScout] Regular Data: `, regularData)
+      logger.debug(`[BlockScout] Regular Data: `, regularData)
       const regularTxns = parseBlockscoutTransactions(regularData, chainId, accountAddress, false)
       transactions.push(...regularTxns)
-      console.log(`[BlockScout] Regular transactions: ${regularTxns.length}`)
+      logger.debug(`[BlockScout] Regular transactions: ${regularTxns.length}`)
     } else {
-      console.log(`[BlockScout] Regular transactions failed:`, regularRes.status === 'rejected' ? regularRes.reason : regularRes.value?.status)
+      logger.debug(`[BlockScout] Regular transactions failed:`, regularRes.status === 'rejected' ? regularRes.reason : regularRes.value?.status)
     }
 
     // Process internal transactions
     if (internalRes.status === 'fulfilled' && internalRes.value.ok) {
       const internalData = await internalRes.value.json()
-      console.log(`[BlockScout] Internal Data: `, internalData)
+      logger.debug(`[BlockScout] Internal Data: `, internalData)
       const internalTxns = parseBlockscoutTransactions(internalData, chainId, accountAddress, true)
       transactions.push(...internalTxns)
-      console.log(`[BlockScout] Internal transactions: ${internalTxns.length}`)
+      logger.debug(`[BlockScout] Internal transactions: ${internalTxns.length}`)
     } else {
-      console.log(`[BlockScout] Internal transactions failed:`, internalRes.status === 'rejected' ? internalRes.reason : internalRes.value?.status)
+      logger.debug(`[BlockScout] Internal transactions failed:`, internalRes.status === 'rejected' ? internalRes.reason : internalRes.value?.status)
     }
 
     // Remove duplicates and sort by timestamp (newest first)
@@ -949,11 +952,11 @@ async function fetchFromBlockscout(chainId: number, accountAddress: string): Pro
       index === self.findIndex((t) => t.hash === tx.hash)
     ).sort((a, b) => b.timestamp - a.timestamp)
 
-    console.log(`[BlockScout] Total unique transactions: ${uniqueTransactions.length}`)
+    logger.debug(`[BlockScout] Total unique transactions: ${uniqueTransactions.length}`)
     return uniqueTransactions
 
   } catch (error) {
-    console.error(`[BlockScout] Error fetching transactions:`, error)
+    logger.error(`[BlockScout] Error fetching transactions:`, error)
     return []
   }
 }
@@ -977,14 +980,14 @@ async function fetchFromAlchemy(accountId: string, accountAddress: string, chain
 
   const alchemyNetwork = getAlchemyNetwork(chain.id)
   if (!alchemyNetwork) {
-    console.log(`[Alchemy] Chain ${chain.id} not supported`)
+    logger.debug(`[Alchemy] Chain ${chain.id} not supported`)
     return []
   }
 
   try {
-    const alchemyUrl = `https://${alchemyNetwork}.g.alchemy.com/v2/${process.env.PLASMO_PUBLIC_ALCHEMY_API_KEY}`
+    const alchemyUrl = getAlchemyRpcUrl(chain)
 
-    console.log(`[Alchemy] Fetching transactions for ${accountAddress} on ${chain.name}`)
+    logger.debug(`[Alchemy] Fetching transactions for ${accountAddress} on ${chain.name}`)
 
     const [sentResponse, receivedResponse] = await Promise.allSettled([
       fetch(alchemyUrl, {
@@ -1026,7 +1029,7 @@ async function fetchFromAlchemy(accountId: string, accountAddress: string, chain
     ])
 
     if (sentResponse.status === 'rejected' && receivedResponse.status === 'rejected') {
-      console.log(`[Alchemy] Both requests failed`)
+      logger.debug(`[Alchemy] Both requests failed`)
       return []
     }
 
@@ -1066,11 +1069,11 @@ async function fetchFromAlchemy(accountId: string, accountAddress: string, chain
       index === self.findIndex((t) => t.hash === tx.hash)
     )
 
-    console.log(`[Alchemy] Found ${uniqueTransactions.length} transactions`)
+    logger.debug(`[Alchemy] Found ${uniqueTransactions.length} transactions`)
     return uniqueTransactions
 
   } catch (error) {
-    console.error(`[Alchemy] Error fetching transactions:`, error)
+    logger.error(`[Alchemy] Error fetching transactions:`, error)
     return []
   }
 }
@@ -1080,7 +1083,7 @@ async function fetchFromAlchemy(accountId: string, accountAddress: string, chain
  */
 async function fetchViaRpcScanning(accountId: string, accountAddress: string, chain: any, pageSize: number, rpcUrl: string, rpcClient?: any): Promise<Transaction[]> {
   // Keep simple for final fallback - use the existing block scanning logic
-  console.log(`[RPC Scanning] Falling back to RPC scanning for ${chain.name} (limited to 10 transactions)`)
+  logger.debug(`[RPC Scanning] Falling back to RPC scanning for ${chain.name} (limited to 10 transactions)`)
   return [] // Keeping minimal for safety
 }
 
@@ -1098,14 +1101,14 @@ export async function getTransactionHistory(
     const client = await getAccountClient(accountId, chain)
     const accountAddress = client.account.address
 
-    console.log('[Transaction History] Fetching for account:', accountAddress, 'on', chain.name)
+    logger.debug('[Transaction History] Fetching for account:', accountAddress, 'on', chain.name)
 
     // Check cache first
     const lastSync = await getLastSyncTime(accountId, chain.id)
     const useCache = shouldUseCache(lastSync)
 
     if (useCache) {
-      console.log('[Transaction History] Returning cached data (last sync:', new Date(lastSync).toISOString() + ')')
+      logger.debug('[Transaction History] Returning cached data (last sync:', new Date(lastSync).toISOString() + ')')
 
       // Return cached/local data
       const { TransactionLogger } = await import("~/services/transactionLogger")
@@ -1116,7 +1119,7 @@ export async function getTransactionHistory(
       // Background sync if this call might need refresh
       if ((Date.now() - lastSync) > (30 * 1000)) { // 30 seconds
         backgroundSync(accountId, accountAddress, chain, pageSize).catch(err =>
-          console.log('[Transaction History] Background sync failed:', err.message)
+          logger.debug('[Transaction History] Background sync failed:', err.message)
         )
       }
 
@@ -1126,7 +1129,7 @@ export async function getTransactionHistory(
       }
     }
 
-    console.log('[Transaction History] Cache expired, fetching fresh data')
+    logger.debug('[Transaction History] Cache expired, fetching fresh data')
 
     // Fetch normal and internal transactions in parallel
     const { getCustomNetworkByChainId } = await import("~/utils/storage")
@@ -1153,11 +1156,11 @@ export async function getTransactionHistory(
         }
       }
       const alchemyNetwork = getAlchemyNetwork(chain.id)
-      rpcUrl = `https://${alchemyNetwork}.g.alchemy.com/v2/${process.env.PLASMO_PUBLIC_ALCHEMY_API_KEY}`
+      rpcUrl = getAlchemyRpcUrl(chain)
     }
 
     // NEW PRIORITY ORDER: BlockScout → Alchemy → RPC Scanning
-    console.log('[Transaction History] Trying BlockScout first...')
+    logger.debug('[Transaction History] Trying BlockScout first...')
     const startTime = Date.now()
     let allTransactions: Transaction[] = []
 
@@ -1165,31 +1168,31 @@ export async function getTransactionHistory(
       // 1. Try BlockScout API (fast, comprehensive for supported chains)
       const blockscoutTxns = await fetchFromBlockscout(chain.id, accountAddress)
       if (blockscoutTxns.length > 0) {
-        console.log(`[Transaction History] ✅ BlockScout returned ${blockscoutTxns.length} transactions`)
+        logger.debug(`[Transaction History] ✅ BlockScout returned ${blockscoutTxns.length} transactions`)
         allTransactions = blockscoutTxns
       } else {
-        console.log('[Transaction History] BlockScout not supported or no transactions, trying Alchemy...')
+        logger.debug('[Transaction History] BlockScout not supported or no transactions, trying Alchemy...')
         // 2. Fall back to Alchemy (for predefined chains)
         const alchemyTxns = await fetchFromAlchemy(accountId, accountAddress, chain, pageSize)
         if (alchemyTxns.length > 0) {
-          console.log(`[Transaction History] ✅ Alchemy returned ${alchemyTxns.length} transactions`)
+          logger.debug(`[Transaction History] ✅ Alchemy returned ${alchemyTxns.length} transactions`)
           allTransactions = alchemyTxns
         } else {
-          console.log('[Transaction History] Alchemy failed or no transactions, falling back to RPC scanning...')
+          logger.debug('[Transaction History] Alchemy failed or no transactions, falling back to RPC scanning...')
           // 3. Final fallback: RPC scanning (predefined chains only, not custom)
           if (!customNetwork) {
             const rpcTxns = await fetchViaRpcScanning(accountId, accountAddress, chain, pageSize, rpcUrl, rpcClient)
-            console.log(`[Transaction History] ✅ RPC scanning returned ${rpcTxns.length} transactions`)
+            logger.debug(`[Transaction History] ✅ RPC scanning returned ${rpcTxns.length} transactions`)
             allTransactions = rpcTxns
           } else {
-            console.log('[Transaction History] Skipping RPC scanning for custom network (BlockScout not supported)')
+            logger.debug('[Transaction History] Skipping RPC scanning for custom network (BlockScout not supported)')
           }
         }
       }
 
 
     } catch (error) {
-      console.error('[Transaction History] All providers failed, using fallback logic:', error)
+      logger.error('[Transaction History] All providers failed, using fallback logic:', error)
       // Ultimate fallback: return existing cached data or empty
       try {
         const { TransactionLogger } = await import("~/services/transactionLogger")
@@ -1197,7 +1200,7 @@ export async function getTransactionHistory(
         const chainFilteredTxns = fallbackTxns.filter(tx => tx.chainId === chain.id)
         allTransactions = chainFilteredTxns.map(logToTransaction)
       } catch (fallbackError) {
-        console.error('[Transaction History] Fallback also failed:', fallbackError)
+        logger.error('[Transaction History] Fallback also failed:', fallbackError)
         allTransactions = []
       }
     }
@@ -1265,14 +1268,14 @@ export async function getTransactionHistory(
       .sort((a, b) => b.timestamp - a.timestamp)
 
     const endTime = Date.now()
-    console.log(`[Transaction History] Fetched ${transactions.length} normalized transactions in ${(endTime - startTime)}ms`)
+    logger.debug(`[Transaction History] Fetched ${transactions.length} normalized transactions in ${(endTime - startTime)}ms`)
 
     return {
       transactions,
       totalCount: transactions.length
     }
   } catch (error) {
-    console.error("Error fetching transaction history:", error)
+    logger.error("Error fetching transaction history:", error)
     // Fall back to local database if everything fails
     try {
       const { TransactionLogger } = await import("~/services/transactionLogger")
@@ -1285,7 +1288,7 @@ export async function getTransactionHistory(
         totalCount: transactions.length
       }
     } catch (fallbackError) {
-      console.error("Fallback to local DB also failed:", fallbackError)
+      logger.error("Fallback to local DB also failed:", fallbackError)
       return {
         transactions: [],
         totalCount: 0
@@ -1299,7 +1302,7 @@ export async function getTransactionHistory(
  */
 async function backgroundSync(accountId: string, accountAddress: string, chain: any, pageSize: number) {
   try {
-    console.log('[Transaction History] Background sync started')
+    logger.debug('[Transaction History] Background sync started')
 
     const { getCustomNetworkByChainId } = await import("~/utils/storage")
     const customNetwork = await getCustomNetworkByChainId(chain.id)
@@ -1325,7 +1328,7 @@ async function backgroundSync(accountId: string, accountAddress: string, chain: 
         }
       }
       const alchemyNetwork = getAlchemyNetwork(chain.id)
-      rpcUrl = `https://${alchemyNetwork}.g.alchemy.com/v2/${process.env.PLASMO_PUBLIC_ALCHEMY_API_KEY}`
+      rpcUrl = getAlchemyRpcUrl(chain)
     }
 
     // Quick background fetch (limited)
@@ -1350,13 +1353,13 @@ async function backgroundSync(accountId: string, accountAddress: string, chain: 
 
     if (uniqueBackgroundTxns.length > 0) {
       await syncTransactionsWithDB(uniqueBackgroundTxns, accountId)
-      console.log(`[Transaction History] Background sync added ${uniqueBackgroundTxns.length} new transactions`)
+      logger.debug(`[Transaction History] Background sync added ${uniqueBackgroundTxns.length} new transactions`)
     }
 
     // Update cache timestamp
     await setLastSyncTime(accountId, chain.id)
 
   } catch (error) {
-    console.log('[Transaction History] Background sync failed:', error.message)
+    logger.debug('[Transaction History] Background sync failed:', error.message)
   }
 }

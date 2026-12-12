@@ -545,7 +545,7 @@ function Onboarding() {
                       <li>• Your account has been created</li>
                       {useSeedPhrase && <li>• Your seed phrase has been backed up</li>}
                       <li>• Your wallet is secured with a password</li>
-                      <li>• You're ready to start using Smart Wallet Pro</li>
+                      <li>• You're ready to start using Wallet Pro</li>
                     </ul>
                   </div>
 
@@ -576,7 +576,7 @@ function Onboarding() {
                       <li>• Your account has been created</li>
                       {useSeedPhrase && <li>• Your seed phrase has been backed up</li>}
                       <li>• Your wallet is secured with a password</li>
-                      <li>• You're ready to start using Smart Wallet Pro</li>
+                      <li>• You're ready to start using Wallet Pro</li>
                     </ul>
                   </div>
 

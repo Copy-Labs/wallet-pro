@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { LocalAccountSigner } from "@aa-sdk/core";
 import { createSmartWalletClient } from "@account-kit/wallet-client"
 import {
@@ -50,11 +51,11 @@ import {
 } from "@account-kit/infra"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import type { Chain, Address, Hex } from "viem"
-import type { WalletAccount } from "~/types/account"
+import { toPublicAccount, type StoredWalletAccount, type WalletAccount } from "~/types/account"
 import { getStoredAccounts, saveAccounts, setActiveAccountId } from "~/utils/storage"
-import {ALCHEMY_API_KEY, getAlchemyRpcUrl} from "~/config/alchemy"
+import {ALCHEMY_API_KEY, RPC_PROXY_URL, getAlchemyRpcUrl} from "~/config/alchemy"
 import { getGasManagerConfig, isGasSponsorshipEnabled } from "~/config/gasManager"
-import { encryptWithPassword, decryptWithPassword } from "./encryption"
+import { encryptPrivateKey, getDecryptedPrivateKey } from "./keyVault"
 import { isWalletInitialized, isWalletLocked } from "./security"
 import { getChainById } from "~/config/chains"
 
@@ -131,18 +132,18 @@ const _chainCompatibilityCache = new Map<number, boolean>()
 export async function isChainAccountKitCompatible(chainId: number): Promise<boolean> {
   // Fast registry check first
   if (ACCOUNT_KIT_CHAIN_MAP[chainId]) {
-    console.log(`[Chain Compatibility] Chain ${chainId} is in registry - supported`)
+    logger.debug(`[Chain Compatibility] Chain ${chainId} is in registry - supported`)
     return true
   }
 
   // Check cache to avoid repeated network calls
   if (_chainCompatibilityCache.has(chainId)) {
     const cached = _chainCompatibilityCache.get(chainId)
-    console.log(`[Chain Compatibility] Chain ${chainId} cache hit: ${cached}`)
+    logger.debug(`[Chain Compatibility] Chain ${chainId} cache hit: ${cached}`)
     return cached!
   }
 
-  console.log(`[Chain Compatibility] Chain ${chainId} not in cache - testing compatibility...`)
+  logger.debug(`[Chain Compatibility] Chain ${chainId} not in cache - testing compatibility...`)
 
   // Test actual RPC support for wallet methods
   let isCompatible = false
@@ -150,7 +151,7 @@ export async function isChainAccountKitCompatible(chainId: number): Promise<bool
   try {
     const viemChain = getChainById(chainId)
     if (!viemChain) {
-      console.log(`[Chain Compatibility] Chain ${chainId} not found in viem chains`)
+      logger.debug(`[Chain Compatibility] Chain ${chainId} not found in viem chains`)
       _chainCompatibilityCache.set(chainId, false)
       return false
     }
@@ -159,7 +160,9 @@ export async function isChainAccountKitCompatible(chainId: number): Promise<bool
     const { createPublicClient } = await import('viem')
     const publicClient = createPublicClient({
       chain: viemChain,
-      transport: alchemy({ apiKey: ALCHEMY_API_KEY })
+      transport: RPC_PROXY_URL
+        ? alchemy({ rpcUrl: `${RPC_PROXY_URL.replace(/\/$/, "")}/alchemy/${viemChain.id}` })
+        : alchemy({ apiKey: ALCHEMY_API_KEY })
     })
 
     // Test if the RPC supports the wallet_prepareCalls method
@@ -173,28 +176,28 @@ export async function isChainAccountKitCompatible(chainId: number): Promise<bool
         }]
       })
       isCompatible = true
-      console.log(`[Chain Compatibility] Chain ${chainId} supports wallet_prepareCalls - compatible`)
+      logger.debug(`[Chain Compatibility] Chain ${chainId} supports wallet_prepareCalls - compatible`)
     } catch (rpcError: any) {
       // Check if it's a method not supported error vs other issues
       if (rpcError?.message?.includes('Method not found') ||
           rpcError?.message?.includes('not supported') ||
           rpcError?.code === -32601) {
-        console.log(`[Chain Compatibility] Chain ${chainId} does not support wallet_prepareCalls`)
+        logger.debug(`[Chain Compatibility] Chain ${chainId} does not support wallet_prepareCalls`)
         isCompatible = false
       } else {
         // Other error (network, auth, etc) - treat as unsupported for safety
-        console.warn(`[Chain Compatibility] Chain ${chainId} RPC error (treating as unsupported):`, rpcError.message)
+        logger.warn(`[Chain Compatibility] Chain ${chainId} RPC error (treating as unsupported):`, rpcError.message)
         isCompatible = false
       }
     }
   } catch (error: any) {
-    console.error(`[Chain Compatibility] Error checking chain ${chainId}:`, error.message)
+    logger.error(`[Chain Compatibility] Error checking chain ${chainId}:`, error.message)
     isCompatible = false
   }
 
   // Cache the result
   _chainCompatibilityCache.set(chainId, isCompatible)
-  console.log(`[Chain Compatibility] Chain ${chainId} compatibility: ${isCompatible}`)
+  logger.debug(`[Chain Compatibility] Chain ${chainId} compatibility: ${isCompatible}`)
 
   return isCompatible
 }
@@ -204,7 +207,7 @@ export async function isChainAccountKitCompatible(chainId: number): Promise<bool
  */
 export function clearChainCompatibilityCache(): void {
   _chainCompatibilityCache.clear()
-  console.log('[Chain Compatibility] Cache cleared')
+  logger.debug('[Chain Compatibility] Cache cleared')
 }
 
 /**
@@ -212,31 +215,34 @@ export function clearChainCompatibilityCache(): void {
  * @param name - Account name
  * @returns The created wallet account
  */
-export async function createSmartAccount(name: string): Promise<WalletAccount> {
+export async function createSmartAccount(
+  name: string,
+  privateKeyHex?: string
+): Promise<WalletAccount> {
   try {
-    // Generate new private key and derive EOA address
-    const privateKey = generatePrivateKey()
+    // Use the supplied key (e.g. derived from a seed phrase) or generate one
+    const privateKey = (privateKeyHex ?? generatePrivateKey()) as Hex
     const eoaAccount = privateKeyToAccount(privateKey)
 
-    console.log('[Wallet] Creating EIP-7702 account with EOA address:', eoaAccount.address)
+    logger.debug('[Wallet] Creating EIP-7702 account with EOA address:', eoaAccount.address)
 
     // Validate API key
-    if (!ALCHEMY_API_KEY) {
-      throw new Error("Alchemy API key not configured. Please set PLASMO_PUBLIC_ALCHEMY_API_KEY in your environment.")
+    if (!ALCHEMY_API_KEY && !RPC_PROXY_URL) {
+      throw new Error("Alchemy API key not configured. Please set WXT_ALCHEMY_API_KEY or WXT_RPC_PROXY_URL in your environment.")
     }
 
     // Create the wallet account object
     // With EIP-7702, the smart account address IS the EOA address
-    const account: WalletAccount = {
+    const account: StoredWalletAccount = {
       id: `account_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       name,
       address: eoaAccount.address, // ← EOA becomes smart account address!
-      privateKey, // Will be encrypted in production
+      encryptedPrivateKey: await encryptPrivateKey(privateKey),
       createdAt: Date.now(),
       lastUsed: Date.now()
     }
 
-    console.log('[Wallet] EIP-7702 account created:', {
+    logger.debug('[Wallet] EIP-7702 account created:', {
       id: account.id,
       eoaAddress: account.address
     })
@@ -252,9 +258,9 @@ export async function createSmartAccount(name: string): Promise<WalletAccount> {
 
     await saveAccounts(stored)
 
-    return account
+    return toPublicAccount(account)
   } catch (error) {
-    console.error("Error creating EIP-7702 account:", error)
+    logger.error("Error creating EIP-7702 account:", error)
     throw new Error(`Failed to create smart account: ${error.message}`)
   }
 }
@@ -264,8 +270,10 @@ export async function createSmartAccount(name: string): Promise<WalletAccount> {
  */
 export async function getAllAccounts(): Promise<WalletAccount[]> {
   const stored = await getStoredAccounts()
-  return stored.accounts
+  return stored.accounts.map(toPublicAccount)
 }
+
+
 
 /**
  * Get active account
@@ -274,7 +282,8 @@ export async function getActiveAccount(): Promise<WalletAccount | null> {
   const stored = await getStoredAccounts()
   if (!stored.activeAccountId) return null
 
-  return stored.accounts.find(acc => acc.id === stored.activeAccountId) || null
+  const account = stored.accounts.find(acc => acc.id === stored.activeAccountId)
+  return account ? toPublicAccount(account) : null
 }
 
 /**
@@ -343,16 +352,16 @@ export async function getAccountClient(accountId: string, chain: Chain) {
     throw new Error("Account not found")
   }
 
-  // Recreate the signer from stored private key
-  const eoaAccount = privateKeyToAccount(account.privateKey as `0x${string}`)
+  // Decrypt the key only for the duration of this call
+  const eoaAccount = privateKeyToAccount(await getDecryptedPrivateKey(account.id))
   const signer = new LocalAccountSigner(eoaAccount)
 
   // Validate API key
   if (!ALCHEMY_API_KEY) {
-    throw new Error("Alchemy API key not configured. Please set PLASMO_PUBLIC_ALCHEMY_API_KEY in your environment.")
+    throw new Error("Alchemy API key not configured. Please set WXT_ALCHEMY_API_KEY or WXT_RPC_PROXY_URL in your environment.")
   }
 
-  console.log('[Wallet] Creating EIP-7702 Smart Wallet client:', {
+  logger.debug('[Wallet] Creating EIP-7702 Smart Wallet client:', {
     accountId,
     chainId: chain.id,
     chainName: chain.name,
@@ -362,14 +371,14 @@ export async function getAccountClient(accountId: string, chain: Chain) {
   // Get gas manager configuration for EIP-7702
   const gasManagerConfig = await getGasManagerConfig()
 
-  console.log('[Wallet] Gas sponsorship config:', {
+  logger.debug('[Wallet] Gas sponsorship config:', {
     hasPolicyId: !!gasManagerConfig?.policyId
   })
 
   // Get the Account Kit compatible chain
   const accountKitChain = getAccountKitChain(chain.id)
 
-  console.log('[Wallet] Using Account Kit chain:', {
+  logger.debug('[Wallet] Using Account Kit chain:', {
     chainId: accountKitChain.id,
     chainName: accountKitChain.name
   })
@@ -377,7 +386,9 @@ export async function getAccountClient(accountId: string, chain: Chain) {
   // Create the EIP-7702 Smart Wallet client
   try {
     const client = createSmartWalletClient({
-      transport: alchemy({ apiKey: ALCHEMY_API_KEY }),
+      transport: RPC_PROXY_URL
+        ? alchemy({ rpcUrl: `${RPC_PROXY_URL.replace(/\/$/, "")}/alchemy/${chain.id}` })
+        : alchemy({ apiKey: ALCHEMY_API_KEY }),
       chain: accountKitChain, // ← Use Account Kit chain!
       signer,
       // The account is the EOA address (it will be delegated via EIP-7702)
@@ -385,13 +396,13 @@ export async function getAccountClient(accountId: string, chain: Chain) {
       policyId: gasManagerConfig?.policyId,
     })
 
-    console.log('[Wallet] EIP-7702 Smart Wallet client created successfully')
-    console.log('[Wallet] Account address (EOA delegated):', account.address)
+    logger.debug('[Wallet] EIP-7702 Smart Wallet client created successfully')
+    logger.debug('[Wallet] Account address (EOA delegated):', account.address)
 
     return client
   } catch (error) {
-    console.error('[Wallet] Error creating EIP-7702 client:', error)
-    console.error('[Wallet] Error details:', {
+    logger.error('[Wallet] Error creating EIP-7702 client:', error)
+    logger.error('[Wallet] Error details:', {
       name: error.name,
       message: error.message,
       stack: error.stack,
@@ -401,22 +412,6 @@ export async function getAccountClient(accountId: string, chain: Chain) {
   }
 }
 
-
-/**
- * Encrypt private key with password
- * Used when wallet is password-protected
- */
-export async function encryptPrivateKey(privateKey: string, password: string): Promise<string> {
-  return encryptWithPassword(privateKey, password)
-}
-
-/**
- * Decrypt private key with password
- * Used when unlocking wallet
- */
-export async function decryptPrivateKey(encryptedPrivateKey: string, password: string): Promise<string> {
-  return decryptWithPassword(encryptedPrivateKey, password)
-}
 
 /**
  * Check if wallet requires password
@@ -457,17 +452,17 @@ export async function importAccountFromPrivateKey(name: string, privateKeyHex: s
     const account = privateKeyToAccount(privateKey as Hex)
 
     // Create the wallet account object
-    const walletAccount: WalletAccount = {
+    const walletAccount: StoredWalletAccount = {
       id: `account_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       name,
       address: account.address,
-      privateKey: privateKey as Hex,
+      encryptedPrivateKey: await encryptPrivateKey(privateKey),
       createdAt: Date.now(),
       lastUsed: Date.now(),
       accountType: 'imported'
     }
 
-    console.log('[Wallet] Imported account from private key:', {
+    logger.debug('[Wallet] Imported account from private key:', {
       id: walletAccount.id,
       address: walletAccount.address,
       accountType: walletAccount.accountType
@@ -484,9 +479,9 @@ export async function importAccountFromPrivateKey(name: string, privateKeyHex: s
 
     await saveAccounts(stored)
 
-    return walletAccount
+    return toPublicAccount(walletAccount)
   } catch (error) {
-    console.error("Error importing private key:", error)
+    logger.error("Error importing private key:", error)
     throw new Error(`Failed to import private key: ${error.message}`)
   }
 }
@@ -517,7 +512,7 @@ export async function importAccountsFromSeedPhrase(
 
     // Derive accounts from seed
     const seed = mnemonicToSeedSync(mnemonic)
-    const hdKey = HDKey.fromMasterSeed(seed)
+    const hdKey = HDKey.fromMasterSeed(new Uint8Array(seed))
 
     for (let i = 0; i < count; i++) {
       const derivedKey = hdKey.derive(`m/44'/60'/0'/0/${i}`)
@@ -529,12 +524,12 @@ export async function importAccountsFromSeedPhrase(
       const privateKeyHex = `0x${Buffer.from(derivedKey.privateKey).toString('hex')}`
       const account = privateKeyToAccount(privateKeyHex as Hex)
 
-      const walletAccount: WalletAccount = {
+      const walletAccount: StoredWalletAccount = {
         // id: `account_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
         id: `account_${crypto.randomUUID()}`,
         name: count === 1 ? namePrefix : `${namePrefix} ${i + 1}`,
         address: account.address,
-        privateKey: privateKeyHex as Hex,
+        encryptedPrivateKey: await encryptPrivateKey(privateKeyHex),
         createdAt: Date.now(),
         lastUsed: Date.now(),
         accountType: 'imported'
@@ -542,7 +537,7 @@ export async function importAccountsFromSeedPhrase(
 
       accounts.push(walletAccount)
 
-      console.log(`[Wallet] Derived account ${i + 1} from seed phrase:`, {
+      logger.debug(`[Wallet] Derived account ${i + 1} from seed phrase:`, {
         address: walletAccount.address,
         accountType: walletAccount.accountType
       })
@@ -559,9 +554,9 @@ export async function importAccountsFromSeedPhrase(
 
     await saveAccounts(stored)
 
-    return accounts
+    return accounts.map(toPublicAccount)
   } catch (error) {
-    console.error("Error importing from seed phrase:", error)
+    logger.error("Error importing from seed phrase:", error)
     throw new Error(`Failed to import from seed phrase: ${error.message}`)
   }
 }

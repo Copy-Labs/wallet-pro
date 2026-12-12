@@ -10,7 +10,7 @@ import {
 } from '@radix-ui/themes';
 import { LucideArrowLeft } from 'lucide-react';
 import {type ReactNode, Suspense, useEffect} from "react";
-import {HashRouter, useNavigate} from 'react-router-dom';
+
 import {Toaster, toast} from "sonner";
 import {WalletRouter} from "~app/router";
 import {ThemeProvider} from "~components/theme-provider";
@@ -91,13 +91,9 @@ export const PageHeader = ({
   children: ReactNode;
 }) => {
   const tryNavigate = () => {
-    try {
-      const navigate = useNavigate();
-      navigate(-1);
-    } catch {
-      // Not in router context, fallback to browser back
-      window.history.back();
-    }
+    // Works with or without a router: hash history is browser history, so
+    // react-router stays in sync via popstate.
+    window.history.back();
   };
 
   return (

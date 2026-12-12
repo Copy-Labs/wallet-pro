@@ -1,10 +1,11 @@
+import { logger } from "~utils/logger"
 /**
  * Alchemy Gas Manager Configuration
  * Enables gasless transactions for users
  */
 
 // Environment fallback for policy ID
-export const DEFAULT_GAS_MANAGER_POLICY_ID = process.env.PLASMO_PUBLIC_ALCHEMY_POLICY_ID || ""
+export const DEFAULT_GAS_MANAGER_POLICY_ID = import.meta.env.WXT_ALCHEMY_POLICY_ID || ""
 
 // User-facing gas sponsorship settings
 export interface GasSponsorshipSettings {
@@ -31,29 +32,16 @@ export async function getGasSponsorshipSettings(): Promise<GasSponsorshipSetting
   if (cachedSettings) return cachedSettings
 
   try {
-    // Try modern storage API first
-    try {
-      const { Storage } = await import("@plasmohq/storage")
-      const storage = new Storage()
-      const saved = await storage.get<GasSponsorshipSettings>("gasSponsorshipSettings")
-      if (saved) {
-        cachedSettings = saved
-        return saved
-      }
-    } catch (storageError) {
-      // Fall back to legacy storage API
-      console.warn('[GasManager] Modern storage API failed, trying legacy API')
-      const storage = await import("@plasmohq/storage")
-      if (storage.default && storage.default.get) {
-        const saved = await storage.default.get<GasSponsorshipSettings>("gasSponsorshipSettings")
-        if (saved) {
-          cachedSettings = saved
-          return saved
-        }
-      }
+    const { WalletStorage } = await import("~utils/storageArea")
+    const saved = await new WalletStorage("local").get<GasSponsorshipSettings>(
+      "gasSponsorshipSettings"
+    )
+    if (saved) {
+      cachedSettings = saved
+      return saved
     }
   } catch (error) {
-    console.error('[GasManager] Error loading settings:', error)
+    logger.error('[GasManager] Error loading settings:', error)
   }
 
   // Fall back to defaults
@@ -69,26 +57,13 @@ export async function saveGasSponsorshipSettings(settings: Partial<GasSponsorshi
     const current = await getGasSponsorshipSettings()
     const updated: GasSponsorshipSettings = { ...current, ...settings }
 
-    // Try modern storage API first
-    try {
-      const { Storage } = await import("@plasmohq/storage")
-      const storage = new Storage()
-      await storage.set("gasSponsorshipSettings", updated)
-    } catch (storageError) {
-      // Fall back to legacy storage API
-      console.warn('[GasManager] Modern storage API failed, trying legacy API')
-      const storage = await import("@plasmohq/storage")
-      if (storage.default && storage.default.set) {
-        await storage.default.set("gasSponsorshipSettings", updated)
-      } else {
-        throw new Error('No storage API available')
-      }
-    }
+    const { WalletStorage } = await import("~utils/storageArea")
+    await new WalletStorage("local").set("gasSponsorshipSettings", updated)
 
     cachedSettings = updated
-    console.log('[GasManager] Settings saved:', updated)
+    logger.debug('[GasManager] Settings saved:', updated)
   } catch (error) {
-    console.error('[GasManager] Error saving settings:', error)
+    logger.error('[GasManager] Error saving settings:', error)
     throw error
   }
 }

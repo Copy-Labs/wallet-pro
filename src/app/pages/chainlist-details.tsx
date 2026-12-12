@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { WalletHeader } from "~components/wallet/wallet-header"
@@ -61,7 +62,7 @@ export function ChainListDetailsPage() {
       const result = await validateRpcEndpoint(rpcUrl)
       return result.isValid
     } catch (error) {
-      console.error('RPC test failed:', error)
+      logger.error('RPC test failed:', error)
       return false
     } finally {
       setTestingRpc(false)
@@ -115,7 +116,7 @@ export function ChainListDetailsPage() {
       setShowSuccessDialog(true)
 
     } catch (error) {
-      console.error('Failed to add network:', error)
+      logger.error('Failed to add network:', error)
       alert('Failed to add network. Please try again.')
     } finally {
       setSaving(false)

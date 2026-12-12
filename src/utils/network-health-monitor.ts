@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { createPublicClient, http, type Chain } from "viem"
 import { getCustomNetworks, updateCustomNetworkStatus, updateCustomNetworkLastUsed } from "./storage"
 import { useUIStore } from "~/store/ui-store"
@@ -50,9 +51,9 @@ class NetworkHealthMonitor {
       }
 
       this.healthState.isMonitoring = true
-      console.log('Network health monitoring started')
+      logger.debug('Network health monitoring started')
     } catch (error) {
-      console.error('Failed to start network health monitoring:', error)
+      logger.error('Failed to start network health monitoring:', error)
     }
   }
 
@@ -68,7 +69,7 @@ class NetworkHealthMonitor {
     this.healthState.currentStatuses.clear()
     this.healthState.isMonitoring = false
 
-    console.log('Network health monitoring stopped')
+    logger.debug('Network health monitoring stopped')
   }
 
   // Start monitoring a specific network
@@ -172,7 +173,7 @@ class NetworkHealthMonitor {
       }
 
     } catch (error) {
-      console.error(`Health check failed for network ${networkId}:`, error)
+      logger.error(`Health check failed for network ${networkId}:`, error)
       await this.handleHealthCheckFailure(networkId)
     }
   }
@@ -237,7 +238,7 @@ class NetworkHealthMonitor {
       const network = customNetworks.find(n => n.id === networkId)
       return network?.status === 'online'
     } catch (error) {
-      console.error(`Manual health check failed for network ${networkId}:`, error)
+      logger.error(`Manual health check failed for network ${networkId}:`, error)
       return false
     }
   }

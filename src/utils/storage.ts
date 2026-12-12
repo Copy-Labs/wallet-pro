@@ -1,9 +1,9 @@
-import { Storage } from "@plasmohq/storage"
+import { WalletStorage } from "./storageArea"
 import type { StoredAccounts, NetworkSettings } from "~/types/account"
 import { E_NetworkType, type CustomNetwork } from "~/types/network"
 import { getDefaultNetworkType } from "~/utils/environment"
 
-const storage = new Storage()
+const storage = new WalletStorage("local")
 
 // Account storage keys
 const ACCOUNTS_KEY = "wallet_accounts"

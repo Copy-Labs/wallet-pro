@@ -1,0 +1,20 @@
+name = "walletpro-rpc-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+# The Alchemy key is a secret, never a var:
+#   pnpm dlx wrangler secret put ALCHEMY_API_KEY
+#
+[vars]
+ALLOWED_ORIGINS = "chrome-extension://*,http://localhost:4176,http://127.0.0.1:4176,http://localhost:5173"
+# ALLOWED_CHAINS = "11155111,84532"
+# EXTRA_ALLOWED_METHODS = ""
+
+# ...
+[vars]
+ALLOWED_ORIGINS = "chrome-extension://*,http://localhost:4176,http://127.0.0.1:4176,http://localhost:5173"
+# ...
+
+
+[observability]
+enabled = true

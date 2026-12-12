@@ -30,7 +30,7 @@ Wallet Pro ("we," "our," or "us") is committed to protecting your privacy. This 
 
 - **Blockchain Data**: Transaction and balance information from public blockchain explorers (BlockScout, Alchemy) and RPC providers (Alchemy, Ankr, Infura).
 - **Price Data**: Cryptocurrency price information from CoinGecko for balance calculations and transaction cost estimates.
-- **Analytics Data**: User behavior and application performance data through PostHog (if enabled).
+- **Analytics Data**: Anonymous usage events through PostHog, **only if you opt in** (off by default).
 
 ## How We Use Your Information
 
@@ -46,7 +46,7 @@ Wallet Pro ("we," "our," or "us") is committed to protecting your privacy. This 
 - **User Experience**: To enhance the interface and add features based on usage patterns.
 
 ### Analytics and Research
-- **Usage Analytics**: To understand how users interact with the application (if analytics are enabled).
+- **Usage Analytics**: To understand how users interact with the application, only when you have opted in.
 - **Error Tracking**: To identify and fix application issues.
 - **Feature Development**: To prioritize new features based on user needs.
 
@@ -97,7 +97,7 @@ We may disclose your information if required by law, legal process, or governmen
 - **Delete Data**: Delete accounts, clear transaction history, or reset the wallet entirely.
 
 ### Privacy Controls
-- **Analytics Opt-out**: Disable analytics tracking if implemented.
+- **Analytics Opt-in**: Analytics is off by default; enable or disable it any time in Settings > Preferences.
 - **Network Permissions**: Control which networks and services the wallet can access.
 - **Auto-lock Settings**: Configure automatic locking behavior.
 
@@ -108,9 +108,9 @@ We may disclose your information if required by law, legal process, or governmen
 ## Third-Party Services
 
 ### Analytics (PostHog)
-- **Optional Tracking**: Analytics may be implemented to improve the service.
+- **Opt-in Tracking**: Analytics is off by default and only runs after you enable it.
 - **Data Collected**: Anonymous usage patterns, error reports, and performance metrics.
-- **Opt-out**: You can disable analytics through application settings.
+- **Opt-out**: Turn it off any time in Settings > Preferences.
 
 ### Blockchain Services
 - **Public Networks**: We interact with public blockchain networks which are decentralized and transparent.
@@ -160,7 +160,7 @@ By using Wallet Pro, you acknowledge that you have read and understood this Priv
 // Simple markdown processor for privacy policy
 function parseMarkdownToJSX(markdown: string) {
   const lines = markdown.split('\n');
-  const elements: JSX.Element[] = [];
+  const elements: React.ReactElement[] = [];
   let currentListItems: string[] = [];
   let inList = false;
 
@@ -180,7 +180,7 @@ function parseMarkdownToJSX(markdown: string) {
     }
   };
 
-  const parseInlineMarkdown = (text: string): JSX.Element | string => {
+  const parseInlineMarkdown = (text: string): React.ReactElement | string => {
     // Handle bold text **text**
     const boldRegex = /\*\*(.*?)\*\*/g;
     const parts = [];

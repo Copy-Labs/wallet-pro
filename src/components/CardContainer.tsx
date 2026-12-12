@@ -12,7 +12,7 @@ import {
   Text,
 } from '@radix-ui/themes';
 import { type ReactNode, Suspense } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { LucideArrowLeft } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -108,13 +108,9 @@ export const CardHeader = ({
   onPress?: () => void;
 }) => {
   const tryNavigate = () => {
-    try {
-      const navigate = useNavigate();
-      navigate(-1);
-    } catch {
-      // Not in router context, fallback to browser back
-      window.history.back();
-    }
+    // Works with or without a router: hash history is browser history, so
+    // react-router stays in sync via popstate.
+    window.history.back();
   };
 
   const handleBack = () => {

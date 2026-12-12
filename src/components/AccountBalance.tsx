@@ -1,3 +1,5 @@
+import { logger } from "~utils/logger"
+import type { Chain } from "viem"
 import { Text } from "@radix-ui/themes";
 import { useNetworkState } from "@uidotdev/usehooks"
 import React, { useCallback, useEffect, useState } from "react";
@@ -10,6 +12,7 @@ import { formatBalance } from "~/utils";
 
 interface AccountBalanceProps {
     address: string;
+    showSymbol?: boolean;
 }
 
 // Memoized AccountBalance component
@@ -27,7 +30,7 @@ const AccountBalanceComponent = ({ address }: AccountBalanceProps) => {
         try {
             const chainId = await getSelectedNetwork();
 
-            let chain = defaultChain
+            let chain: Chain = defaultChain
             if (chainId) {
                 // Check if it's a custom network first
                 const customNetwork = await getCustomNetworkByChainId(chainId)
@@ -54,7 +57,7 @@ const AccountBalanceComponent = ({ address }: AccountBalanceProps) => {
             const balance = await fetchAccountBalance(address as `0x${string}`, chain);
             setAccountBalance(balance.eth);
         } catch (error) {
-            console.error("Error fetching balance:", error);
+            logger.error("Error fetching balance:", error);
             toast.error("Error fetching balance");
             setAccountBalance("0");
         } finally {

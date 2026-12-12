@@ -1,43 +1,23 @@
-import {
-  SignedIn,
-  SignedOut,
-  SignOutButton,
-  useUser,
-} from '@clerk/chrome-extension';
 import { Avatar, Button, DropdownMenu, Text } from '@radix-ui/themes';
-// import { useWalletContext } from '~context';
-import { Link, useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { openInternalPageInTab, useWallet } from 'ui/utils';
+import { lockWallet } from '~services/security';
 
+/**
+ * Profile menu. There is no hosted auth in this wallet yet, so the menu shows
+ * a local placeholder identity plus wallet actions.
+ */
 export default function ProfileDropdown() {
-  // const { data: session } = useSession();
-  // const { lockWallet } = useWalletContext();
-  const { lockWallet } = useWallet();
-  const { user } = useUser();
-  const history = useHistory();
+  const navigate = useNavigate();
 
-  const handleSignin = async () => {
-    // await chrome.runtime.sendMessage({ type: 'oauth-login' });
-    // signIn("google", { redirect: true});
+  const handleSignin = () => {
+    toast('Sign-in is not available in this build.');
+  };
 
-    // Redirect to the tabs page to handle the OAuth flow.
-    // await chrome.tabs.create({
-    //   url: './tabs/oauth-sign-in.html',
-    // });
-
-    openInternalPageInTab('oauth-signin');
-
-    toast('signin redirect has been triggered.');
-
-    // chrome.identity.getAuthToken({ interactive: true }, (token) => {
-    //   if (chrome.runtime.lastError) {
-    //     console.error(chrome.runtime.lastError.message);
-    //   } else {
-    //     console.log("Access Token: ", token);
-    //     // signIn("google", { redirect: true });
-    //   }
-    // });
+  const handleLock = async () => {
+    await lockWallet();
+    toast('Wallet has been locked.');
+    navigate('/unlock');
   };
 
   return (
@@ -47,7 +27,6 @@ export default function ProfileDropdown() {
           <Avatar
             size="3"
             src={
-              user?.imageUrl ||
               'https://api.dicebear.com/9.x/big-smile/svg?hair=curlyShortHair&mouth=openedSmile&eyes=normal&accessories=glasses'
             }
             fallback="ME"
@@ -57,44 +36,18 @@ export default function ProfileDropdown() {
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content>
-        {/* @ts-expect-error "This is negligible" */}
-        <SignedIn>
-          <>
-            <DropdownMenu.Item onClick={() => history.push('/profile')}>
-              <Text weight={'bold'}>{user?.fullName}</Text>
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              color={'red'}
-              shortcut="⌘ U"
-              // onClick={() => signOut()}
-            >
-              <Button asChild variant={'ghost'}>
-                <SignOutButton />
-              </Button>
-            </DropdownMenu.Item>
-          </>
-        </SignedIn>
-        {/* @ts-expect-error "This is negligible" */}
-        <SignedOut>
-          <>
-            <DropdownMenu.Item shortcut="⌘ E" onClick={handleSignin}>
-              <Text>Signin</Text>
-            </DropdownMenu.Item>
-          </>
-        </SignedOut>
+        <DropdownMenu.Item onClick={() => navigate('/settings')}>
+          <Text weight={'bold'}>Wallet Pro</Text>
+        </DropdownMenu.Item>
+        <DropdownMenu.Item shortcut="⌘ E" onClick={handleSignin}>
+          <Text>Signin</Text>
+        </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Item shortcut="⌘ N">Archive</DropdownMenu.Item>
-
         <DropdownMenu.Separator />
         <DropdownMenu.Item>Share</DropdownMenu.Item>
         <DropdownMenu.Item>Add to favorites</DropdownMenu.Item>
-        <DropdownMenu.Item
-          shortcut={''}
-          onClick={() => {
-            lockWallet();
-            toast('Wallet has been locked.');
-          }}
-        >
+        <DropdownMenu.Item shortcut={''} onClick={handleLock}>
           Lock Wallet
         </DropdownMenu.Item>
         <DropdownMenu.Separator />

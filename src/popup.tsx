@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useEffect, useState } from "react"
 import { HashRouter } from "react-router-dom"
 import {Flex, Heading, Spinner, Theme} from "@radix-ui/themes"
@@ -16,17 +17,12 @@ import {Toaster} from "sonner";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {cn} from "~lib/utils";
 import {getEnhancedUiType} from "~utils";
-import {PostHogProvider} from "posthog-js/react";
 import {ErrorBoundary} from "~components/common/ErrorBoundary";
+import { loadAnalyticsConsent } from "~services/analytics";
 
 // Create a client
 const queryClient = new QueryClient()
 const enhancedUiType = getEnhancedUiType();
-
-const options = {
-  api_host: process.env.PLASMO_PUBLIC_POSTHOG_HOST,
-  defaults: '2025-05-24',
-}
 
 function IndexPopup() {
   const [hasBackup, setHasBackup] = useState(false)
@@ -41,75 +37,77 @@ function IndexPopup() {
     initializeStorageSync()
     // Setup background script bridge
     setupBackgroundBridge()
+    // Analytics is opt-in; this only initializes it if consent was given
+    loadAnalyticsConsent()
   }, [])
 
   const checkSecurity = async () => {
     try {
-      console.log('[Popup] Checking security status...')
+      logger.debug('[Popup] Checking security status...')
 
       // Check if wallet is initialized with password
       const initialized = await isWalletInitialized()
-      console.log('[Popup] Initialized:', initialized)
+      logger.debug('[Popup] Initialized:', initialized)
 
       if (!initialized) {
         // First time user - needs to set up password
-        console.log('[Popup] Redirecting to setup-password')
-        setShouldRedirect('tabs/setup-password.html')
+        logger.debug('[Popup] Redirecting to setup-password')
+        setShouldRedirect('setup-password.html')
         return
       }
 
       // Check if locked (should redirect if locked)
       const locked = await isWalletLocked()
-      console.log('[Popup] Locked:', locked)
+      logger.debug('[Popup] Locked:', locked)
 
       // Update store with lock status (will be false if we get here)
       setWalletLocked(locked)
 
       if (locked) {
-        console.log('[Popup] Redirecting to unlock')
-        setShouldRedirect('tabs/unlock.html')
+        logger.debug('[Popup] Redirecting to unlock')
+        setShouldRedirect('unlock.html')
         return
       }
 
       // Check if user has any accounts
       const accounts = await getAllAccounts()
-      console.log('[Popup] Accounts:', accounts.length)
+      logger.debug('[Popup] Accounts:', accounts.length)
 
       if (accounts.length === 0) {
         // No accounts - needs onboarding
-        console.log('[Popup] Redirecting to onboarding')
-        setShouldRedirect('tabs/onboarding.html')
+        logger.debug('[Popup] Redirecting to onboarding')
+        setShouldRedirect('onboarding.html')
         return
       }
 
       // Check security status
       const backup = await hasSeedPhrase()
-      console.log('[Popup] Has backup:', backup)
+      logger.debug('[Popup] Has backup:', backup)
 
       setIsSecure(initialized)
       setHasBackup(backup)
       setLoading(false)
-      console.log('[Popup] Ready to show wallet')
+      logger.debug('[Popup] Ready to show wallet')
     } catch (error) {
-      console.error('[Popup] Failed to check security:', error)
+      logger.error('[Popup] Failed to check security:', error)
       // On error, assume first time setup
-      setShouldRedirect('tabs/setup-password.html')
+      setShouldRedirect('setup-password.html')
     }
   }
 
   // Handle redirects
   useEffect(() => {
     if (shouldRedirect) {
-      console.log('[Popup] Redirecting to:', shouldRedirect)
+      logger.debug('[Popup] Redirecting to:', shouldRedirect)
       const fullUrl = chrome.runtime.getURL(shouldRedirect)
-      console.log('[Popup] Full URL:', fullUrl)
+      logger.debug('[Popup] Full URL:', fullUrl)
 
       // Open in new tab and close popup
       chrome.tabs.create({ url: fullUrl }, () => {
         if (chrome.runtime.lastError) {
-          console.error('[Popup] Failed to create tab:', chrome.runtime.lastError)
+          logger.error('[Popup] Failed to create tab:', chrome.runtime.lastError)
         } else {
-          console.log('[Popup] Tab created successfully')
+          logger.debug('[Popup] Tab created successfully')
           window.close()
         }
       })
@@ -139,14 +137,13 @@ function IndexPopup() {
       await lockWallet()
       // Update store that wallet is now locked
       setWalletLocked(true)
-      window.location.href = '/tabs/unlock.html'
+      window.location.href = '/unlock.html'
     } catch (error) {
-      console.error('Failed to lock wallet:', error)
+      logger.error('Failed to lock wallet:', error)
     }
   }
 
   return (
-    <PostHogProvider apiKey={process.env.PLASMO_PUBLIC_POSTHOG_KEY} options={options}>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <ThemeProvider
@@ -174,7 +171,6 @@ function IndexPopup() {
           </ThemeProvider>
         </ErrorBoundary>
       </QueryClientProvider>
-    </PostHogProvider>
   )
 }
 

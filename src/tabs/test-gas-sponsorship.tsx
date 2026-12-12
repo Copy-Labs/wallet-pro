@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Gas Sponsorship Test Page
  * Test and verify Alchemy Gas Manager integration
@@ -44,7 +45,9 @@ import "~/styles/globals.css"
 function TestGasSponsorship() {
   const [loading, setLoading] = useState(false)
   const [testResults, setTestResults] = useState<any>(null)
-  const [gasSponsorshipStatus, setGasSponsorshipStatus] = useState(getGasSponsorshipStatus())
+  const [gasSponsorshipStatus, setGasSponsorshipStatus] = useState<
+    Awaited<ReturnType<typeof getGasSponsorshipStatus>> | null
+  >(null)
   const [accountAddress, setAccountAddress] = useState<string>("")
   const [accountBalance, setAccountBalance] = useState<string>("")
   
@@ -57,6 +60,9 @@ function TestGasSponsorship() {
 
   useEffect(() => {
     loadAccountInfo()
+    getGasSponsorshipStatus()
+      .then(setGasSponsorshipStatus)
+      .catch((error) => logger.error("Error loading gas sponsorship status:", error))
   }, [])
 
   const loadAccountInfo = async () => {
@@ -71,7 +77,7 @@ function TestGasSponsorship() {
         setAccountBalance(balance)
       }
     } catch (error) {
-      console.error("Error loading account info:", error)
+      logger.error("Error loading account info:", error)
     }
   }
 
@@ -82,9 +88,9 @@ function TestGasSponsorship() {
     try {
       const results = await runAllGasSponsorshipTests()
       setTestResults(results)
-      setGasSponsorshipStatus(getGasSponsorshipStatus())
+      setGasSponsorshipStatus(await getGasSponsorshipStatus())
     } catch (error) {
-      console.error("Error running tests:", error)
+      logger.error("Error running tests:", error)
     } finally {
       setLoading(false)
     }
@@ -167,15 +173,17 @@ function TestGasSponsorship() {
                 </Flex>
 
                 {/* Status Badge */}
-                <Flex align="center" gap="2">
-                  <Text size="2" weight="bold">Status:</Text>
-                  <Badge 
-                    color={gasSponsorshipStatus.enabled ? "green" : "amber"}
-                    size="2"
-                  >
-                    {gasSponsorshipStatus.icon} {gasSponsorshipStatus.message}
-                  </Badge>
-                </Flex>
+                {gasSponsorshipStatus && (
+                  <Flex align="center" gap="2">
+                    <Text size="2" weight="bold">Status:</Text>
+                    <Badge
+                      color={gasSponsorshipStatus.enabled ? "green" : "amber"}
+                      size="2"
+                    >
+                      {gasSponsorshipStatus.icon} {gasSponsorshipStatus.message}
+                    </Badge>
+                  </Flex>
+                )}
 
                 {/* Account Info */}
                 {accountAddress && (

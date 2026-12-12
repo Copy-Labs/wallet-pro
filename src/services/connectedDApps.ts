@@ -1,9 +1,9 @@
+import { logger } from "~utils/logger"
 /**
  * Service for managing connected DApps
  */
 
 import type { ConnectedDApp, DAppSecurity } from '~types/dapp'
-import { getStoredAccounts } from '~services/wallet'
 import browser from 'webextension-polyfill'
 
 /**
@@ -17,10 +17,10 @@ const CONNECTED_DAPPS_KEY = 'wallet_connected_dapps'
 export async function getConnectedDApps(): Promise<ConnectedDApp[]> {
   try {
     const result = await browser.storage.local.get(CONNECTED_DAPPS_KEY)
-    console.log('Connected DApps:', result);
-    return result[CONNECTED_DAPPS_KEY] || []
+    logger.debug('Connected DApps:', result);
+    return (result[CONNECTED_DAPPS_KEY] as ConnectedDApp[] | undefined) || []
   } catch (error) {
-    console.error('Failed to get connected dApps:', error)
+    logger.error('Failed to get connected dApps:', error)
     return []
   }
 }
@@ -65,7 +65,7 @@ export async function connectDApp(origin: string, accounts: string[]): Promise<v
     // Also set the legacy format for backward compatibility
     await saveConnection(origin, accounts)
   } catch (error) {
-    console.error('Failed to connect DApp:', error)
+    logger.error('Failed to connect DApp:', error)
     throw error
   }
 }
@@ -83,7 +83,7 @@ export async function disconnectDApp(origin: string): Promise<void> {
     // Also remove from legacy storage
     await browser.storage.local.remove(`connected_${origin}`)
   } catch (error) {
-    console.error('Failed to disconnect DApp:', error)
+    logger.error('Failed to disconnect DApp:', error)
     throw error
   }
 }
@@ -110,7 +110,7 @@ export async function updateDAppLastUsed(origin: string): Promise<void> {
       await browser.storage.local.set({ [CONNECTED_DAPPS_KEY]: dApps })
     }
   } catch (error) {
-    console.error('Failed to update DApp last used:', error)
+    logger.error('Failed to update DApp last used:', error)
   }
 }
 
@@ -184,7 +184,7 @@ export async function migrateLegacyConnections(): Promise<void> {
     for (const key of Object.keys(allStorage)) {
       if (key.startsWith('connected_') && key !== 'connected_') {
         const origin = key.replace('connected_', '')
-        const data = allStorage[key]
+        const data = allStorage[key] as { accounts?: string[]; timestamp?: number } | undefined
 
         if (data && data?.accounts) {
           legacyConnections.push({
@@ -211,9 +211,9 @@ export async function migrateLegacyConnections(): Promise<void> {
       }
 
       await browser.storage.local.set({ [CONNECTED_DAPPS_KEY]: mergedDApps })
-      console.log(`Migrated ${legacyConnections.length} legacy connections`)
+      logger.debug(`Migrated ${legacyConnections.length} legacy connections`)
     }
   } catch (error) {
-    console.error('Failed to migrate legacy connections:', error)
+    logger.error('Failed to migrate legacy connections:', error)
   }
 }

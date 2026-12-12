@@ -55,11 +55,6 @@ export const getAllNetworks = (): NetworkConfig[] => {
   return customNetworkConfigs
 }
 
-// Get only custom networks
-export const getCustomNetworks = (): CustomNetwork[] => {
-  return useUIStore.getState().customNetworks
-}
-
 // Get network by chain ID (including custom networks)
 export const getNetworkByChainId = (chainId: number): NetworkConfig | null => {
   // First check custom networks

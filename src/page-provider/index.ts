@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Page Provider Entry Point
  *
@@ -13,7 +14,7 @@ import { EthereumProvider } from './EthereumProvider'
 import { CommunicationBridge } from './communication'
 import { setupEIP6963, DEFAULT_WALLET_ICON } from './eip6963'
 
-console.warn('[DEPRECATED] This page-provider/index.ts is deprecated. Use contents/inpage.ts instead.')
+logger.warn('[DEPRECATED] This page-provider/index.ts is deprecated. Use contents/inpage.ts instead.')
 
 // Export types and classes for use in other files
 export { EthereumProvider, CommunicationBridge, setupEIP6963, DEFAULT_WALLET_ICON }
@@ -25,7 +26,7 @@ export {}
 declare global {
   interface Window {
     ethereum?: EthereumProvider
-    smartWalletPro?: EthereumProvider
+    walletPro?: EthereumProvider
   }
 }
 

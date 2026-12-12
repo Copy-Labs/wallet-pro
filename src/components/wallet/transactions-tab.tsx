@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { Send, ArrowUpRight, ArrowDownLeft, Clock, CheckCircle, XCircle, Zap, Info, ExternalLink, Copy, Search } from "lucide-react"
 import { Button } from "~components/ui/button"
@@ -32,7 +33,15 @@ export function TransactionsTab() {
   const [qrCodeUrl, setQrCodeUrl] = useState<string>("")
   const [copiedAddress, setCopiedAddress] = useState(false)
   const [copiedTxHash, setCopiedTxHash] = useState<string | null>(null)
-  const [gasSponsorshipStatus, setGasSponsorshipStatus] = useState(getGasSponsorshipStatus())
+  const [gasSponsorshipStatus, setGasSponsorshipStatus] = useState<
+    Awaited<ReturnType<typeof getGasSponsorshipStatus>> | null
+  >(null)
+
+  useEffect(() => {
+    getGasSponsorshipStatus()
+      .then(setGasSponsorshipStatus)
+      .catch(() => setGasSponsorshipStatus(null))
+  }, [])
   const [currentChainId, setCurrentChainId] = useState<number>(11155111) // Default to Sepolia
 
   // Transaction enhancement states
@@ -77,7 +86,7 @@ export function TransactionsTab() {
       const account = await getActiveAccount()
       setActiveAccount(account)
     } catch (error) {
-      console.error("Error loading active account:", error)
+      logger.error("Error loading active account:", error)
     }
   }
 
@@ -86,7 +95,7 @@ export function TransactionsTab() {
       const chainId = await getSelectedNetwork()
       setCurrentChainId(chainId || 11155111)
     } catch (error) {
-      console.error("Error loading chain:", error)
+      logger.error("Error loading chain:", error)
     }
   }
 
@@ -95,7 +104,7 @@ export function TransactionsTab() {
       const history = await getTransactionHistory(activeAccount.id)
       setTransactions(history.transactions)
     } catch (error) {
-      console.error("Error loading transaction history:", error)
+      logger.error("Error loading transaction history:", error)
     }
   }
 
@@ -108,7 +117,7 @@ export function TransactionsTab() {
         })
         setQrCodeUrl(qrDataUrl)
       } catch (error) {
-        console.error("Error generating QR code:", error)
+        logger.error("Error generating QR code:", error)
       }
     }
   }
@@ -209,7 +218,7 @@ export function TransactionsTab() {
   const isGasSponsored = (tx: Transaction) => {
     if (!tx.gasUsed || !tx.gasPrice) return false
     const gasUsed = parseFloat(tx.gasUsed)
-    return gasUsed === 0 || (tx.type === 'send' && gasSponsorshipStatus.enabled)
+    return gasUsed === 0 || (tx.type === 'send' && Boolean(gasSponsorshipStatus?.enabled))
   }
 
   // Filter and search transactions
@@ -283,7 +292,7 @@ export function TransactionsTab() {
           <div className="max-w-md mx-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Send ETH</h3>
-              {gasSponsorshipStatus.enabled && (
+              {gasSponsorshipStatus?.enabled && (
                 <Tooltip content="Gas fees are sponsored by Alchemy Gas Manager">
                   <Badge color="green" variant="soft" size="2">
                     <Zap size={12} />
@@ -294,7 +303,7 @@ export function TransactionsTab() {
             </div>
 
             <div className="space-y-4">
-              {gasSponsorshipStatus.enabled && (
+              {gasSponsorshipStatus?.enabled && (
                 <Callout.Root color="blue" size="1">
                   <Callout.Icon>
                     <Info />

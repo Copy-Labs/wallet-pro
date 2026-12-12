@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import {Shield, ExternalLink, Globe, Lock, Unlock, Trash2, Link2Off} from "lucide-react"
@@ -39,7 +40,7 @@ export function ConnectedAppsPage() {
 
       setSecurityInfo(securityMap)
     } catch (error) {
-      console.error('Failed to load connected dApps:', error)
+      logger.error('Failed to load connected dApps:', error)
     }
   }
 
@@ -50,7 +51,7 @@ export function ConnectedAppsPage() {
       await loadConnectedDApps() // Reload the list
       setDisconnectDialog({ open: false })
     } catch (error) {
-      console.error('Failed to disconnect DApp:', error)
+      logger.error('Failed to disconnect DApp:', error)
     } finally {
       setLoading(false)
     }
@@ -71,7 +72,7 @@ export function ConnectedAppsPage() {
     return `${days}d ago`
   }
 
-  const getSecurityBadgeColor = (security: DAppSecurity): typeof Badge.defaultProps.color => {
+  const getSecurityBadgeColor = (security: DAppSecurity): 'red' | 'green' | 'yellow' => {
     if (security.sslCertificate === 'invalid') return 'red'
     if (security.sslCertificate === 'valid' && security.reputation && security.reputation > 70) return 'green'
     return 'yellow'

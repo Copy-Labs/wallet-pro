@@ -1,3 +1,5 @@
+> **Note:** parts of this guide predate the WXT migration. The extension is now built with WXT: use `pnpm dev:extension` / `pnpm build:extension`, output lives in `.output/`, and the content-script registration is in `src/entrypoints/`.
+
 # Troubleshooting Guide
 
 ## Current Status

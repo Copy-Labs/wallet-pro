@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import type { WalletAccount } from "~/types/account";
 import { useUIStore, useActiveAccount } from "~/store/ui-store";
 import { switchAccount } from "~/services/wallet";
@@ -38,7 +39,7 @@ export const AccountList = ({
         // Go to the Home page
         navigate('/')
       } catch (error) {
-        console.error("Error switching account:", error)
+        logger.error("Error switching account:", error)
       }
     }
   }

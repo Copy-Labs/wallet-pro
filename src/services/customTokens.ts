@@ -1,13 +1,14 @@
+import { logger } from "~utils/logger"
 /**
  * Service for managing custom ERC-20 tokens
  */
 
 import type { TokenBalance } from "~types/account"
-import { Storage } from "@plasmohq/storage"
+import { WalletStorage } from "~utils/storageArea"
 import type {Address} from "viem";
 
 // Initialize Plasmo Storage
-const storage = new Storage()
+const storage = new WalletStorage("local")
 
 // Storage key for custom tokens
 const CUSTOM_TOKENS_STORAGE_KEY = 'smart-wallet-pro-custom-tokens'
@@ -34,7 +35,7 @@ export async function getCustomTokensForNetwork(chainId: number): Promise<Custom
     const allTokens: CustomTokensByNetwork = await storage.get(CUSTOM_TOKENS_STORAGE_KEY)
     return allTokens[chainId] || []
   } catch (error) {
-    console.error('Error loading custom tokens:', error)
+    logger.error('Error loading custom tokens:', error)
     return []
   }
 }
@@ -71,7 +72,7 @@ export async function addCustomTokenForNetwork(chainId: number, tokenData: Omit<
 
     await storage.set(CUSTOM_TOKENS_STORAGE_KEY, allTokens)
   } catch (error) {
-    console.error('Error saving custom token:', error)
+    logger.error('Error saving custom token:', error)
     throw new Error('Failed to save custom token')
   }
 }
@@ -91,7 +92,7 @@ export async function removeCustomTokenFromNetwork(chainId: number, tokenAddress
 
     await storage.set(CUSTOM_TOKENS_STORAGE_KEY, allTokens)
   } catch (error) {
-    console.error('Error removing custom token:', error)
+    logger.error('Error removing custom token:', error)
     throw new Error('Failed to remove custom token')
   }
 }
@@ -104,7 +105,7 @@ export async function getAllCustomTokens(): Promise<CustomTokensByNetwork> {
     const allTokens: CustomTokensByNetwork = await storage.get(CUSTOM_TOKENS_STORAGE_KEY)
     return allTokens
   } catch (error) {
-    console.error('Error loading all custom tokens:', error)
+    logger.error('Error loading all custom tokens:', error)
     return {}
   }
 }
@@ -164,6 +165,6 @@ export async function clearAllCustomTokens(): Promise<void> {
   try {
     await storage.set(CUSTOM_TOKENS_STORAGE_KEY, {})
   } catch (error) {
-    console.error('Error clearing custom tokens:', error)
+    logger.error('Error clearing custom tokens:', error)
   }
 }

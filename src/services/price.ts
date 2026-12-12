@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Service for fetching token prices from CoinGecko and other APIs
  */
@@ -37,7 +38,7 @@ export async function fetchTokensPrices(tokenIds: string[]): Promise<TokenPrice[
     )
 
     if (!response.ok) {
-      console.warn('CoinGecko API error:', response.status)
+      logger.warn('CoinGecko API error:', response.status)
       return []
     }
 
@@ -51,7 +52,7 @@ export async function fetchTokensPrices(tokenIds: string[]): Promise<TokenPrice[
 
     return data
   } catch (error) {
-    console.error('Error fetching token prices:', error)
+    logger.error('Error fetching token prices:', error)
     return []
   }
 }

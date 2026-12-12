@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Integration Tests for Custom Networks Feature
  * Tests the complete workflow from adding to using custom networks
@@ -74,11 +75,11 @@ export class CustomNetworksIntegrationTester {
 
   private log(test: string, passed: boolean, error?: string) {
     this.testResults.push({ test, passed, error })
-    console.log(`[${passed ? '✅' : '❌'}] ${test}${error ? `: ${error}` : ''}`)
+    logger.debug(`[${passed ? '✅' : '❌'}] ${test}${error ? `: ${error}` : ''}`)
   }
 
   async runAllTests(): Promise<void> {
-    console.log('🚀 Starting Custom Networks Integration Tests...\n')
+    logger.debug('🚀 Starting Custom Networks Integration Tests...\n')
 
     try {
       // Test 1: Network CRUD Operations
@@ -104,12 +105,12 @@ export class CustomNetworksIntegrationTester {
 
       this.printSummary()
     } catch (error) {
-      console.error('❌ Integration tests failed:', error)
+      logger.error('❌ Integration tests failed:', error)
     }
   }
 
   private async testNetworkCRUDOperations(): Promise<void> {
-    console.log('📋 Testing Network CRUD Operations...')
+    logger.debug('📋 Testing Network CRUD Operations...')
 
     try {
       // Test: Save network
@@ -160,11 +161,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Network CRUD Operations', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testNetworkValidation(): Promise<void> {
-    console.log('🔍 Testing Network Validation...')
+    logger.debug('🔍 Testing Network Validation...')
 
     try {
       // Test: Valid form data
@@ -196,11 +197,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Network Validation', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testFavoritesManagement(): Promise<void> {
-    console.log('⭐ Testing Favorites Management...')
+    logger.debug('⭐ Testing Favorites Management...')
 
     try {
       // Test: Add to favorites
@@ -224,11 +225,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Favorites Management', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testAnalyticsTracking(): Promise<void> {
-    console.log('📊 Testing Analytics Tracking...')
+    logger.debug('📊 Testing Analytics Tracking...')
 
     try {
       // Test: Record network connection
@@ -248,11 +249,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Analytics Tracking', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testBulkImportExport(): Promise<void> {
-    console.log('📦 Testing Bulk Import/Export...')
+    logger.debug('📦 Testing Bulk Import/Export...')
 
     try {
       // First, save a test network
@@ -280,11 +281,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Bulk Import/Export', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testHealthMonitoring(): Promise<void> {
-    console.log('💚 Testing Health Monitoring...')
+    logger.debug('💚 Testing Health Monitoring...')
 
     try {
       // Test: Start monitoring
@@ -313,11 +314,11 @@ export class CustomNetworksIntegrationTester {
       this.log('Health Monitoring', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private async testEndToEndWorkflow(): Promise<void> {
-    console.log('🔄 Testing End-to-End Workflow...')
+    logger.debug('🔄 Testing End-to-End Workflow...')
 
     try {
       // Step 1: Add a new network
@@ -393,7 +394,7 @@ export class CustomNetworksIntegrationTester {
       this.log('End-to-End Workflow', false, error.message)
     }
 
-    console.log('')
+    logger.debug('')
   }
 
   private printSummary(): void {
@@ -401,23 +402,23 @@ export class CustomNetworksIntegrationTester {
     const passedTests = this.testResults.filter(t => t.passed).length
     const failedTests = totalTests - passedTests
 
-    console.log('📊 Integration Test Summary:')
-    console.log(`Total Tests: ${totalTests}`)
-    console.log(`✅ Passed: ${passedTests}`)
-    console.log(`❌ Failed: ${failedTests}`)
-    console.log(`Success Rate: ${((passedTests / totalTests) * 100).toFixed(1)}%`)
+    logger.debug('📊 Integration Test Summary:')
+    logger.debug(`Total Tests: ${totalTests}`)
+    logger.debug(`✅ Passed: ${passedTests}`)
+    logger.debug(`❌ Failed: ${failedTests}`)
+    logger.debug(`Success Rate: ${((passedTests / totalTests) * 100).toFixed(1)}%`)
 
     if (failedTests > 0) {
-      console.log('\n❌ Failed Tests:')
+      logger.debug('\n❌ Failed Tests:')
       this.testResults.filter(t => !t.passed).forEach(test => {
-        console.log(`  • ${test.test}: ${test.error}`)
+        logger.debug(`  • ${test.test}: ${test.error}`)
       })
     }
 
     if (passedTests === totalTests) {
-      console.log('\n🎉 All integration tests passed!')
+      logger.debug('\n🎉 All integration tests passed!')
     } else {
-      console.log(`\n⚠️  ${failedTests} test(s) failed. Please check the implementation.`)
+      logger.debug(`\n⚠️  ${failedTests} test(s) failed. Please check the implementation.`)
     }
   }
 }

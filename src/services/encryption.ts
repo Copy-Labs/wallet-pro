@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Encryption Service
  * Handles password-based encryption for private keys and sensitive data
@@ -48,7 +49,7 @@ async function deriveKey(
   return crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt,
+      salt: salt as unknown as BufferSource,
       iterations: PBKDF2_ITERATIONS,
       hash: 'SHA-256'
     },
@@ -84,7 +85,7 @@ export async function encryptWithPassword(
     const encryptedBuffer = await crypto.subtle.encrypt(
       {
         name: 'AES-GCM',
-        iv
+        iv: iv as unknown as BufferSource
       },
       key,
       dataBuffer
@@ -100,7 +101,7 @@ export async function encryptWithPassword(
     // Convert to base64 for storage
     return btoa(String.fromCharCode(...combined))
   } catch (error) {
-    console.error('[Encryption] Error encrypting data:', error)
+    logger.error('[Encryption] Error encrypting data:', error)
     throw new Error('Failed to encrypt data')
   }
 }
@@ -138,7 +139,7 @@ export async function decryptWithPassword(
     const decoder = new TextDecoder()
     return decoder.decode(decryptedBuffer)
   } catch (error) {
-    console.error('[Encryption] Error decrypting data:', error)
+    logger.error('[Encryption] Error decrypting data:', error)
     throw new Error('Failed to decrypt data - incorrect password or corrupted data')
   }
 }
@@ -191,7 +192,7 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
     
     return result === 0
   } catch (error) {
-    console.error('[Encryption] Error verifying password:', error)
+    logger.error('[Encryption] Error verifying password:', error)
     return false
   }
 }

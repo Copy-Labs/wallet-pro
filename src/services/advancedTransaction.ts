@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { createPublicClient, http, isAddress, type Hash } from "viem";
 
 export interface NormalizedTransaction {
@@ -26,13 +27,13 @@ async function initCache() {
   if (db) return db;
   try {
     const Dexie = (await import("dexie")).default;
-    db = new Dexie("SmartWalletProDB");
+    db = new Dexie("WalletProDB");
     db.version(1).stores({
       transactions: "hash, address, chainId, blockNumber",
     });
     return db;
   } catch {
-    console.warn("[Cache] Dexie not available, proceeding without cache");
+    logger.warn("[Cache] Dexie not available, proceeding without cache");
     return null;
   }
 }
@@ -76,7 +77,7 @@ export async function getTransactions(
     },
   });
 
-  console.log("Advanced Transactions: ", client);
+  logger.debug("Advanced Transactions: ", client);
 
   const latestBlock = toBlock ?? await client.getBlockNumber();
 
@@ -100,9 +101,9 @@ export async function getTransactions(
     for (let i = latestBlock; i > fromBlock; i -= step) {
       ranges.push([i - step, i]);
     }
-    console.log("[AdvancedTransactions] fetchRange::ranges", ranges, latestBlock, fromBlock);
+    logger.debug("[AdvancedTransactions] fetchRange::ranges", ranges, latestBlock, fromBlock);
   } catch (e) {
-    console.error("[AdvancedTransactions] fetchRange::Error", e);
+    logger.error("[AdvancedTransactions] fetchRange::Error", e);
   }
 
   const results: NormalizedTransaction[] = [];
@@ -115,7 +116,7 @@ export async function getTransactions(
       toBlock: end,
     });
 
-    console.log("[AdvancedTransactions] fetchRange::Logs", logs);
+    logger.debug("[AdvancedTransactions] fetchRange::Logs", logs);
 
     const txs = logs.map((log) => ({
       hash: log.transactionHash!,
@@ -206,7 +207,7 @@ export async function getTransactions(
     );
   }
 
-  console.log("advanced Tx", cached, finalTxs);
+  logger.debug("advanced Tx", cached, finalTxs);
 
   return [...cached, ...finalTxs];
 }

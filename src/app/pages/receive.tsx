@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React from "react"
 import { ArrowLeft, Copy } from "lucide-react"
 import QRCode from "qrcode"
@@ -21,7 +22,7 @@ export function ReceivePage() {
         setActiveAccount(account)
         await generateQRCode(account?.address)
       } catch (error) {
-        console.error("Error loading account:", error)
+        logger.error("Error loading account:", error)
       }
     }
 
@@ -41,7 +42,7 @@ export function ReceivePage() {
         })
         setQrCodeUrl(qrDataUrl)
       } catch (error) {
-        console.error("Error generating QR code:", error)
+        logger.error("Error generating QR code:", error)
       }
     }
   }

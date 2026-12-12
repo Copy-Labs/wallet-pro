@@ -238,7 +238,7 @@ export async function signMessage(message: string): Promise<string> {
     params: [message, account]
   })
 
-  return signature
+  return signature as string
 }
 
 /**
@@ -318,5 +318,5 @@ export async function getCurrentChainId(): Promise<number> {
   }
 
   const chainIdHex = await window.ethereum.request({ method: "eth_chainId" })
-  return parseInt(chainIdHex, 16)
+  return parseInt(chainIdHex as string, 16)
 }

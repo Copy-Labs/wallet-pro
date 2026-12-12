@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Service for detecting and validating ERC-20 token contracts
  * Implements MetaMask-style token import by contract address
@@ -85,7 +86,7 @@ export async function detectTokenMetadata(
       isContract = code !== undefined && code.length > 2 // "0x" is empty account
     } catch (error) {
       // Contract not found or network error
-      console.warn("Failed to check contract code:", error)
+      logger.warn("Failed to check contract code:", error)
     }
 
     if (!isContract) {
@@ -101,22 +102,22 @@ export async function detectTokenMetadata(
         address: contractAddress,
         abi: ERC20_METADATA_ABI,
         functionName: 'name'
-      }),
+      } as any),
       client.readContract({
         address: contractAddress,
         abi: ERC20_METADATA_ABI,
         functionName: 'symbol'
-      }),
+      } as any),
       client.readContract({
         address: contractAddress,
         abi: ERC20_METADATA_ABI,
         functionName: 'decimals'
-      }),
+      } as any),
       client.readContract({
         address: contractAddress,
         abi: ERC20_METADATA_ABI,
         functionName: 'totalSupply'
-      }).catch(() => undefined) // totalSupply is optional
+      } as any).catch(() => undefined) // totalSupply is optional
     ])
 
     // Validate required fields
@@ -167,7 +168,7 @@ export async function detectTokenMetadata(
     }
 
   } catch (error) {
-    console.error("Error detecting token metadata:", error)
+    logger.error("Error detecting token metadata:", error)
 
     // Check for common error types
     if (error instanceof Error) {

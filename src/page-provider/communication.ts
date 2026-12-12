@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Communication Bridge between Page and Content Script
  * Uses BroadcastChannel API for secure cross-context messaging
@@ -85,7 +86,7 @@ export class CommunicationBridge extends EventEmitter {
           break;
 
         default:
-          console.warn('Unknown message type:', message);
+          logger.warn('Unknown message type:', message);
       }
     });
 
@@ -162,7 +163,7 @@ export class CommunicationBridge extends EventEmitter {
 
         // Check if this is a recoverable error
         if (this.isExtensionContextError(error) && attempt < MAX_RETRIES) {
-          console.warn('[Communication] Extension context error, retrying:', error.message);
+          logger.warn('[Communication] Extension context error, retrying:', error.message);
           setTimeout(() => {
             this.requestWithRetry(data, attempt + 1).then(resolve).catch(reject);
           }, RETRY_DELAY);
@@ -202,7 +203,7 @@ export class CommunicationBridge extends EventEmitter {
     const pending = this.pendingRequests.get(message.id);
 
     if (!pending) {
-      console.warn('Received response for unknown request:', message.id);
+      logger.warn('Received response for unknown request:', message.id);
       return;
     }
 

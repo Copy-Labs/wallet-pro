@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { getChainLogoUrl } from "~/services/blockscout-registry"
 import {Avatar} from "@radix-ui/themes/dist/esm";
@@ -28,7 +29,7 @@ export function ChainIcon({ chainId, className = "", size = "w-4 h-4" }: {
           setIsLoading(false)
         }
       } catch (error) {
-        console.warn(`[Chain Icon] Failed to get Blockscout icon for chain ${chainId}:`, error)
+        logger.warn(`[Chain Icon] Failed to get Blockscout icon for chain ${chainId}:`, error)
         if (mounted) {
           setIconSrc("⟠")
           setIsLoading(false)

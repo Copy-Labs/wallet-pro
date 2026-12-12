@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, {type ReactNode, useState} from "react"
 import { Plus } from "lucide-react"
 import { Input } from "~components/ui/input"
@@ -43,13 +44,7 @@ export function CreateAccountDialog({
       } else {
         // Self-contained mode - handle everything internally
         const { createSmartAccount } = await import("~/services/wallet")
-        const { getSelectedNetwork } = await import("~/utils/storage")
-        const { getChainById, defaultChain } = await import("~/config/chains")
-
-        const chainId = await getSelectedNetwork()
-        const chain = chainId ? getChainById(chainId) || defaultChain : defaultChain
-
-        const account = await createSmartAccount(newAccountName, chain)
+        const account = await createSmartAccount(newAccountName)
 
         // Success feedback
         toast.success(`${account.name} created successfully!`);
@@ -64,7 +59,7 @@ export function CreateAccountDialog({
         onOpenChange?.(false)
       }
     } catch (error) {
-      console.error("Error creating account:", error)
+      logger.error("Error creating account:", error)
       alert(`Failed to create account: ${error.message}`)
     } finally {
       setIsCreating(false)

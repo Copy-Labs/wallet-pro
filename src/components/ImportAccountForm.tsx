@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState } from "react"
 import { Key, BookOpen } from "lucide-react"
 import {Button, Flex, TextField, Text, Card, Separator, TextArea, Select} from "@radix-ui/themes"
@@ -74,7 +75,7 @@ export function ImportAccountForm({
       setSeedPhrase("")
       setAccountCount(1)
     } catch (err: any) {
-      console.error("Import failed:", err)
+      logger.error("Import failed:", err)
       setError(err.message || "Import failed")
     } finally {
       setIsImporting(false)

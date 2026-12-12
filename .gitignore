@@ -26,8 +26,9 @@ out/
 build/
 dist/
 
-# plasmo
-.plasmo
+# wxt
+.wxt
+.output
 
 # typescript
 .tsbuildinfo
@@ -39,3 +40,11 @@ tsconfig.tsbuildinfo
 
 .next
 next-env.d.ts
+
+# playwright
+/test-results
+/playwright-report
+/blob-report
+
+# web preview build
+/web/dist

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Approval Tab Page
  * Handles connection requests, transaction approvals, and signature requests
@@ -49,30 +50,28 @@ interface ApprovalRequest {
 
 function ApprovalPage() {
   const [request, setRequest] = useState<ApprovalRequest | null>(null)
+  const [requestHash, setRequestHash] = useState<string | null>(null)
   const [account, setAccount] = useState<WalletAccount | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    // Get approval request from URL params
-    const params = new URLSearchParams(window.location.search)
-    const requestData = params.get('request')
-    
-    console.log('[Approval] URL params:', window.location.search)
-    console.log('[Approval] Request data:', requestData)
-    
-    if (requestData) {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(requestData))
-        console.log('[Approval] Parsed request:', parsed)
-        setRequest(parsed)
-      } catch (error) {
-        console.error('[Approval] Failed to parse request:', error)
-      }
+    // The URL only carries an opaque id; the background returns the request.
+    const id = new URLSearchParams(window.location.search).get('id')
+
+    if (id) {
+      chrome.runtime
+        .sendMessage({ type: 'wallet_getApprovalRequest', id })
+        .then((response) => {
+          if (response?.request && response?.requestHash) {
+            setRequest(response.request)
+            setRequestHash(response.requestHash)
+          }
+        })
+        .catch((error) => logger.error('[Approval] Failed to load request:', error))
     }
 
-    // Load active account
+    // Load active account (public shape, no key material)
     getActiveAccount().then(acc => {
-      console.log('[Approval] Active account:', acc)
       setAccount(acc)
     })
   }, [])
@@ -94,12 +93,13 @@ function ApprovalPage() {
       // Send approval response back to background
       const response = {
         id: request.id,
+        requestHash,
         approved: true,
         result,
         account: account?.address
       }
 
-      console.log('[Approval] Sending approval response:', response)
+      logger.debug('[Approval] Sending approval response:', response)
 
       // Use chrome.runtime to send message
       chrome.runtime.sendMessage({
@@ -112,7 +112,7 @@ function ApprovalPage() {
         window.close()
       }, 100)
     } catch (error) {
-      console.error('[Approval] Approval error:', error)
+      logger.error('[Approval] Approval error:', error)
       setLoading(false)
     }
   }
@@ -120,13 +120,14 @@ function ApprovalPage() {
   const handleReject = () => {
     if (!request) return
     
-    console.log('[Approval] Rejecting request:', request.id)
+    logger.debug('[Approval] Rejecting request:', request.id)
     
     // Send rejection response
     chrome.runtime.sendMessage({
       type: 'approval_response',
       data: {
         id: request.id,
+        requestHash,
         approved: false
       }
     })

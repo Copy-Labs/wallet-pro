@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import Dexie, { type Table } from 'dexie'
 import type { Address } from 'viem'
 
@@ -39,7 +40,7 @@ class TransactionDatabase extends Dexie {
       transactions: '++id, accountId, chainId, hash, status, timestamp, userOpHash, isUserOpExecution, &[accountId+hash], [accountId+timestamp]'
     }).upgrade((tx: any) => {
       // Upgrade existing records to have default values for new fields
-      console.log('[TransactionLogger] Upgrading database to version 2...')
+      logger.debug('[TransactionLogger] Upgrading database to version 2...')
       // Existing records will have undefined for the new fields, which is fine
     })
 
@@ -48,7 +49,7 @@ class TransactionDatabase extends Dexie {
       transactions: '++id, accountId, chainId, hash, status, timestamp, userOpHash, isUserOpExecution, onChainTxHash, &[accountId+hash], [accountId+timestamp]'
     }).upgrade((tx: any) => {
       // Upgrade existing records to have default values for new fields
-      console.log('[TransactionLogger] Upgrading database to version 3...')
+      logger.debug('[TransactionLogger] Upgrading database to version 3...')
       // Existing records will have undefined for the new onChainTxHash field, which is fine
     })
   }
@@ -65,7 +66,7 @@ export class TransactionLogger {
     try {
       return await txDB.transactions.add(log)
     } catch (error) {
-      console.error('[TransactionLogger] Failed to log transaction:', error)
+      logger.error('[TransactionLogger] Failed to log transaction:', error)
       throw error
     }
   }
@@ -84,10 +85,10 @@ export class TransactionLogger {
         .modify(updates)
 
       if (count === 0) {
-        console.warn('[TransactionLogger] No transaction found with hash:', hash)
+        logger.warn('[TransactionLogger] No transaction found with hash:', hash)
       }
     } catch (error) {
-      console.error('[TransactionLogger] Failed to update transaction:', error)
+      logger.error('[TransactionLogger] Failed to update transaction:', error)
       throw error
     }
   }
@@ -104,7 +105,7 @@ export class TransactionLogger {
         .limit(limit)
         .toArray()
     } catch (error) {
-      console.error('[TransactionLogger] Failed to get account transactions:', error)
+      logger.error('[TransactionLogger] Failed to get account transactions:', error)
       return []
     }
   }
@@ -121,7 +122,7 @@ export class TransactionLogger {
         .reverse()
         .toArray()
     } catch (error) {
-      console.error('[TransactionLogger] Failed to get recent transactions:', error)
+      logger.error('[TransactionLogger] Failed to get recent transactions:', error)
       return []
     }
   }
@@ -138,7 +139,7 @@ export class TransactionLogger {
 
       return pending.map(tx => tx.hash)
     } catch (error) {
-      console.error('[TransactionLogger] Failed to get pending transactions:', error)
+      logger.error('[TransactionLogger] Failed to get pending transactions:', error)
       return []
     }
   }
@@ -153,7 +154,7 @@ export class TransactionLogger {
         .equals(hash)
         .first()
     } catch (error) {
-      console.error('[TransactionLogger] Failed to get transaction:', error)
+      logger.error('[TransactionLogger] Failed to get transaction:', error)
       return undefined
     }
   }
@@ -172,13 +173,13 @@ export class TransactionLogger {
           status
         })
 
-      console.log(`[TransactionLogger] Linked ${userOpHash} → ${onChainTxHash}`)
+      logger.debug(`[TransactionLogger] Linked ${userOpHash} → ${onChainTxHash}`)
 
       if (count === 0) {
-        console.warn('[TransactionLogger] No transaction found for UserOp:', userOpHash)
+        logger.warn('[TransactionLogger] No transaction found for UserOp:', userOpHash)
       }
     } catch (error) {
-      console.error('[TransactionLogger] Failed to link UserOp to on-chain transaction:', error)
+      logger.error('[TransactionLogger] Failed to link UserOp to on-chain transaction:', error)
       throw error
     }
   }
@@ -194,7 +195,7 @@ export class TransactionLogger {
         .below(cutoff)
         .delete()
     } catch (error) {
-      console.error('[TransactionLogger] Failed to cleanup old transactions:', error)
+      logger.error('[TransactionLogger] Failed to cleanup old transactions:', error)
       return 0
     }
   }
@@ -216,7 +217,7 @@ export class TransactionLogger {
         failedTransactions: failed
       }
     } catch (error) {
-      console.error('[TransactionLogger] Failed to get stats:', error)
+      logger.error('[TransactionLogger] Failed to get stats:', error)
       return {
         totalTransactions: 0,
         pendingTransactions: 0,
@@ -233,7 +234,7 @@ export class TransactionLogger {
     try {
       await txDB.transactions.clear()
     } catch (error) {
-      console.error('[TransactionLogger] Failed to clear transactions:', error)
+      logger.error('[TransactionLogger] Failed to clear transactions:', error)
       throw error
     }
   }

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect, useMemo } from "react"
 import {
   Box,
@@ -88,7 +89,7 @@ export function SwapPage() {
         setTokens(accountBalance.tokens)
         setIsInitializing(false)
       } catch (error) {
-        console.error("Error fetching tokens:", error)
+        logger.error("Error fetching tokens:", error)
         setTokens([])
         setIsInitializing(false)
       } finally {
@@ -203,7 +204,7 @@ export function SwapPage() {
         ? await requestCrossChainSwapQuote(swapParams)
         : await requestSwapQuote(swapParams)
 
-      console.log("Swap quote:", response.quote)
+      logger.debug("Swap quote:", response.quote)
 
       // Show confirmation dialog with quote
       setShowConfirmDialog(true)
@@ -217,7 +218,7 @@ export function SwapPage() {
       })
 
     } catch (err: any) {
-      console.error("Swap preparation failed:", err)
+      logger.error("Swap preparation failed:", err)
       toast.error("Quote Failed", {
         description: err.message || "Failed to get swap quote. Please try again."
       })
@@ -237,6 +238,7 @@ export function SwapPage() {
 
       // Send prepared calls with signature
       const sendParams = {
+        callId: pendingCallsData.callId,
         type: pendingCallsData.type,
         data: pendingCallsData.data,
         chainId: pendingCallsData.chainId,
@@ -251,7 +253,7 @@ export function SwapPage() {
         ? await sendCrossChainPreparedCalls(sendParams)
         : await sendPreparedCalls(sendParams)
 
-      console.log("Transaction sent:", preparedCallIds[0])
+      logger.debug("Transaction sent:", preparedCallIds[0])
 
       setShowConfirmDialog(false)
 
@@ -269,11 +271,11 @@ export function SwapPage() {
             // Success
             setStatusResult(callStatusResult)
             setIsWaitingForConfirmation(false)
-            console.log(`${swapType === "cross-chain" ? "Cross-chain swap" : "Swap"} confirmed!`)
-            console.log(`Transaction hash: ${callStatusResult.receipts?.[0]?.transactionHash}`)
+            logger.debug(`${swapType === "cross-chain" ? "Cross-chain swap" : "Swap"} confirmed!`)
+            logger.debug(`Transaction hash: ${callStatusResult.receipts?.[0]?.transactionHash}`)
           } else if (callStatusResult.status === 120) {
             // Cross-chain in progress
-            console.log("Cross-chain swap in progress...")
+            logger.debug("Cross-chain swap in progress...")
             setTimeout(pollStatus, 5000) // Poll less frequently for cross-chain
           } else if (callStatusResult.status === 410) {
             // Cross-chain refund
@@ -286,7 +288,7 @@ export function SwapPage() {
             setTimeout(pollStatus, 2000)
           }
         } catch (error) {
-          console.error("Status check failed:", error)
+          logger.error("Status check failed:", error)
           setStatusError(error)
           setIsWaitingForConfirmation(false)
         }
@@ -296,7 +298,7 @@ export function SwapPage() {
       pollStatus()
 
     } catch (err: any) {
-      console.error("Swap execution failed:", err)
+      logger.error("Swap execution failed:", err)
       setStatusError(err)
       setIsWaitingForConfirmation(false)
       toast.error("Swap Failed", {

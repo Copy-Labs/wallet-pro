@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * ISOLATED World Content Script - Communication Bridge
  * This runs in an isolated context and bridges communication between
@@ -6,17 +7,11 @@
  * Plasmo will inject this into the ISOLATED world automatically
  */
 
-import type { PlasmoCSConfig } from "plasmo"
 import browser from 'webextension-polyfill'
 
-// Configure this script to run in ISOLATED world (default)
-export const config: PlasmoCSConfig = {
-  matches: ["<all_urls>"],
-  run_at: "document_start",
-  all_frames: false
-}
+// Registered by src/entrypoints/bridge.content.ts (ISOLATED world).
 
-console.log('[Content Script Bridge] Initializing...')
+logger.debug('[Content Script Bridge] Initializing...')
 
 // ============================================
 // Communication Bridge
@@ -62,12 +57,12 @@ class ContentScriptBridge {
   private connectToBackground(): void {
     // Prevent multiple connection attempts
     if (this.isConnected && this.port) {
-      console.log('[Content Script Bridge] Already connected to background');
+      logger.debug('[Content Script Bridge] Already connected to background');
       return;
     }
 
     try {
-      console.log('[Content Script Bridge] Attempting to connect to background...');
+      logger.debug('[Content Script Bridge] Attempting to connect to background...');
       this.port = browser.runtime.connect({ name: 'contentscript' })
       this.isConnected = true
 
@@ -78,7 +73,7 @@ class ContentScriptBridge {
 
       // Handle disconnect with retry logic
       this.port.onDisconnect.addListener(() => {
-        console.log('[Content Script Bridge] Disconnected from background')
+        logger.debug('[Content Script Bridge] Disconnected from background')
         this.isConnected = false
         this.port = null
 
@@ -93,9 +88,9 @@ class ContentScriptBridge {
         this.scheduleReconnect(1000) // Start with 1 second
       })
 
-      console.log('[Content Script Bridge] Connected to background successfully')
+      logger.debug('[Content Script Bridge] Connected to background successfully')
     } catch (error) {
-      console.error('[Content Script Bridge] Failed to connect to background:', error)
+      logger.error('[Content Script Bridge] Failed to connect to background:', error)
       this.isConnected = false
 
       // Schedule retry for connection failures too
@@ -113,7 +108,7 @@ class ContentScriptBridge {
     }
 
     (this as any)._reconnectTimer = setTimeout(() => {
-      console.log(`[Content Script Bridge] Attempting reconnection after ${delay}ms delay...`);
+      logger.debug(`[Content Script Bridge] Attempting reconnection after ${delay}ms delay...`);
       (this as any)._reconnectTimer = null;
       this.connectToBackground();
     }, delay);
@@ -183,7 +178,7 @@ class ContentScriptBridge {
         break
 
       default:
-        console.warn('[Content Script Bridge] Unknown message type:', message.type)
+        logger.warn('[Content Script Bridge] Unknown message type:', message.type)
     }
   }
 
@@ -194,7 +189,7 @@ class ContentScriptBridge {
     try {
       this.channel.postMessage(message)
     } catch (error) {
-      console.error('[Content Script Bridge] Failed to send message to page:', error)
+      logger.error('[Content Script Bridge] Failed to send message to page:', error)
     }
   }
 
@@ -203,7 +198,7 @@ class ContentScriptBridge {
    */
   private handleNotification(message: any): void {
     // You can implement custom notification handling here
-    console.log('[Content Script Bridge] Notification:', message)
+    logger.debug('[Content Script Bridge] Notification:', message)
   }
 
   /**
@@ -239,6 +234,6 @@ browser.runtime.onMessage.addListener((message) => {
   return false
 })
 
-console.log('[Content Script Bridge] Initialized successfully')
+logger.debug('[Content Script Bridge] Initialized successfully')
 
 export {}

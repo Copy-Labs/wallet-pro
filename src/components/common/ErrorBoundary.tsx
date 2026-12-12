@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { Component, type ReactNode } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { Button } from '~components/ui/button'
@@ -24,7 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('[ErrorBoundary] Caught error:', error, errorInfo)
+    logger.error('[ErrorBoundary] Caught error:', error, errorInfo)
     this.setState({ error, errorInfo })
 
     // Report to monitoring service in production

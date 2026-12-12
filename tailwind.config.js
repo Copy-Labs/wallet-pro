@@ -1,16 +1,3 @@
-// /** @type {import('tailwindcss').Config} */
-// module.exports = {
-//     mode: "jit",
-//     content: ["./src/**/*.{tsx,html}", "./node_modules/@radix-ui/themes/**/*.{js,ts,jsx,tsx}"],
-//     darkMode: "media",
-//     prefix: "",
-//     theme: {
-//         extend: {},
-//     },
-//     plugins: [],
-// }
-//
-
 const {
     blackA,
     violet,

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { createPublicClient, http, formatEther, formatUnits, type Chain, type Address } from "viem"
 import type { AccountBalance, TokenBalance } from "~/types/account"
 import { getAlchemyRpcUrl, ALCHEMY_API_KEY, getRpcUrlWithCustomSupport } from "~/config/alchemy"
@@ -17,7 +18,7 @@ export async function fetchEthBalance(address: Address, chain: Chain): Promise<s
     const balance = await client.getBalance({ address })
     return formatEther(balance)
   } catch (error) {
-    console.error("Error fetching ETH balance:", error)
+    logger.error("Error fetching ETH balance:", error)
     return "0"
   }
 }
@@ -31,7 +32,7 @@ export async function fetchTokenBalances(
 ): Promise<TokenBalance[]> {
   try {
     if (!ALCHEMY_API_KEY) {
-      console.warn("Alchemy API key not configured, skipping token balances")
+      logger.warn("Alchemy API key not configured, skipping token balances")
       return []
     }
 
@@ -48,7 +49,7 @@ export async function fetchTokenBalances(
 
     const network = networkMap[chain.id]
     if (!network) {
-      console.warn(`Token balances not supported for chain ${chain.name}`)
+      logger.warn(`Token balances not supported for chain ${chain.name}`)
       return []
     }
 
@@ -71,7 +72,7 @@ export async function fetchTokenBalances(
     const data = await response.json()
 
     if (data.error) {
-      console.error("Alchemy API error:", data.error)
+      logger.error("Alchemy API error:", data.error)
       return []
     }
 
@@ -125,13 +126,13 @@ export async function fetchTokenBalances(
           })
         }
       } catch (error) {
-        console.error(`Error fetching metadata for token ${token.contractAddress}:`, error)
+        logger.error(`Error fetching metadata for token ${token.contractAddress}:`, error)
       }
     }
 
     return tokens
   } catch (error) {
-    console.error("Error fetching token balances:", error)
+    logger.error("Error fetching token balances:", error)
     return []
   }
 }
@@ -195,13 +196,13 @@ async function mergeCustomTokensWithBalances(
   const customTokenBalances = await Promise.allSettled(
     customTokens.map(async (customToken) => {
       try {
-        const balance = await client.readContract({
+        const balance = (await client.readContract({
           address: customToken.address as Address,
           abi: balanceOfAbi,
           functionName: 'balanceOf',
           args: [address],
-          // authorizationList: undefined
-        })
+          // viem's params type requires strictNullChecks; see plans/typecheck-baseline.md
+        } as any)) as bigint
 
         const formattedBalance = formatUnits(balance, customToken.decimals)
 
@@ -222,7 +223,7 @@ async function mergeCustomTokensWithBalances(
           } as TokenBalance
         }
       } catch (error) {
-        console.warn(`Failed to fetch balance for custom token ${customToken.address}:`, error)
+        logger.warn(`Failed to fetch balance for custom token ${customToken.address}:`, error)
 
         // Still include custom token even if balance fetch fails
         return {
@@ -309,7 +310,7 @@ async function enrichTokensWithPriceData(tokens: TokenBalance[]): Promise<TokenB
       }
     })
   } catch (error) {
-    console.error('Error fetching price data for tokens:', error)
+    logger.error('Error fetching price data for tokens:', error)
     return tokens
   }
 }

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Gas Sponsorship Testing Utility
  * Verify that Alchemy Gas Manager is working correctly
@@ -7,8 +8,8 @@ import { getActiveAccount, getAccountClient } from "~/services/wallet"
 import { getSelectedNetwork } from "~/utils/storage"
 import { getChainById, defaultChain } from "~/config/chains"
 import { isGasSponsorshipEnabled, DEFAULT_GAS_MANAGER_POLICY_ID } from "~/config/gasManager"
-import { ALCHEMY_API_KEY } from "~/config/alchemy"
-import { parseEther, type Address } from "viem"
+import { ALCHEMY_API_KEY, RPC_PROXY_URL } from "~/config/alchemy"
+import { createPublicClient, http, parseEther, type Address } from "viem"
 
 export interface GasSponsorshipTestResult {
   success: boolean
@@ -31,13 +32,13 @@ export interface GasSponsorshipTestResult {
 export async function testGasSponsorshipConfig(): Promise<GasSponsorshipTestResult> {
   const isGasSponsorshipEnabledSync = await isGasSponsorshipEnabled()
   const details: GasSponsorshipTestResult['details'] = {
-    apiKeyConfigured: !!ALCHEMY_API_KEY,
+    apiKeyConfigured: !!(ALCHEMY_API_KEY || RPC_PROXY_URL),
     policyIdConfigured: !!DEFAULT_GAS_MANAGER_POLICY_ID,
     gasSponsorshipEnabled: isGasSponsorshipEnabledSync
   }
 
   // Check API key
-  if (!ALCHEMY_API_KEY) {
+  if (!ALCHEMY_API_KEY && !RPC_PROXY_URL) {
     return {
       success: false,
       message: "❌ Alchemy API key not configured",
@@ -146,10 +147,14 @@ export async function testGasEstimation(
 
     const chainId = await getSelectedNetwork()
     const chain = chainId ? getChainById(chainId) || defaultChain : defaultChain
-    const client = await getAccountClient(account.id, chain)
-
-    // Estimate gas for a small ETH transfer
-    const gasEstimate = await client.estimateGas({
+    // Estimate gas for a small ETH transfer with a public client; the smart
+    // wallet client does not expose estimateGas.
+    const publicClient = createPublicClient({
+      chain,
+      transport: http(chain.rpcUrls.default.http[0])
+    })
+    const gasEstimate = await publicClient.estimateGas({
+      account: account.address,
       to: recipientAddress,
       value: parseEther(amount)
     })
@@ -184,22 +189,22 @@ export async function runAllGasSponsorshipTests(): Promise<{
   clientTest: GasSponsorshipTestResult
   summary: string
 }> {
-  console.log("🧪 Running Gas Sponsorship Tests...")
+  logger.debug("🧪 Running Gas Sponsorship Tests...")
   
   const configTest = await testGasSponsorshipConfig()
-  console.log("1. Configuration Test:", configTest.message)
-  console.log("   Details:", configTest.details)
+  logger.debug("1. Configuration Test:", configTest.message)
+  logger.debug("   Details:", configTest.details)
 
   const clientTest = await testGasSponsorshipClient()
-  console.log("2. Client Creation Test:", clientTest.message)
-  console.log("   Details:", clientTest.details)
+  logger.debug("2. Client Creation Test:", clientTest.message)
+  logger.debug("   Details:", clientTest.details)
 
   const allPassed = configTest.success && clientTest.success
   const summary = allPassed
     ? "✅ All gas sponsorship tests passed! Your wallet is ready for gasless transactions."
     : "❌ Some tests failed. Check the details above."
 
-  console.log("\n" + summary)
+  logger.debug("\n" + summary)
 
   return {
     configTest,
@@ -217,7 +222,7 @@ export async function getGasSponsorshipStatus(): Promise<{
   message: string
   icon: string
 }> {
-  const hasApiKey = !!ALCHEMY_API_KEY
+  const hasApiKey = !!(ALCHEMY_API_KEY || RPC_PROXY_URL)
   const hasPolicyId = !!DEFAULT_GAS_MANAGER_POLICY_ID
   const isEnabled = await isGasSponsorshipEnabled()
 

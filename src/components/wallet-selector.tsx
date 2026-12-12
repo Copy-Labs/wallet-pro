@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 /**
  * Wallet Selector Component
  * Implements EIP-6963 multi-wallet discovery and selection
@@ -58,7 +59,7 @@ export function WalletSelector({ onWalletSelect, autoDetect = true }: WalletSele
     // Wait a bit for all wallets to respond
     setTimeout(() => {
       window.removeEventListener('eip6963:announceProvider', handleAnnounce)
-      console.log('[Wallet Selector] Detected wallets:', detected.length)
+      logger.debug('[Wallet Selector] Detected wallets:', detected.length)
     }, 1000)
   }
 
@@ -74,7 +75,7 @@ export function WalletSelector({ onWalletSelect, autoDetect = true }: WalletSele
       }
       localStorage.setItem('wallet_preferences', JSON.stringify(preferences))
     } catch (error) {
-      console.error('Failed to save wallet preference:', error)
+      logger.error('Failed to save wallet preference:', error)
     }
 
     // Callback
@@ -263,7 +264,7 @@ export function useWalletSelector() {
       }
       localStorage.setItem('wallet_preferences', JSON.stringify(preferences))
     } catch (error) {
-      console.error('Failed to save wallet preference:', error)
+      logger.error('Failed to save wallet preference:', error)
     }
   }
 

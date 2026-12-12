@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { useTheme } from "next-themes"
@@ -23,7 +24,7 @@ export function SettingsThemesPage() {
       const timeout = await getAutoLockTimeout()
       setAutoLockTimeoutState(timeout)
     } catch (error) {
-      console.error('Failed to load auto-lock timeout:', error)
+      logger.error('Failed to load auto-lock timeout:', error)
     }
   }
 
@@ -38,7 +39,7 @@ export function SettingsThemesPage() {
       setAutoLockTimeoutState(newTimeout)
       toast.success(`Auto-lock set to ${newTimeout / (60 * 1000)} minutes`)
     } catch (error) {
-      console.error('Failed to update auto-lock timeout:', error)
+      logger.error('Failed to update auto-lock timeout:', error)
       toast.error('Failed to update auto-lock timeout')
     }
   }

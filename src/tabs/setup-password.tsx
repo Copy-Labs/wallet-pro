@@ -46,7 +46,7 @@ function SetupPassword() {
       await initializeWallet(password)
 
       // Redirect to onboarding
-      window.location.href = "/tabs/onboarding.html"
+      window.location.href = "/onboarding.html"
     } catch (err) {
       setError(err.message || "Failed to set up password")
     } finally {

@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import type { NFTBalance } from "~/types/account"
 import type {Address, Chain} from "viem"
 import {ALCHEMY_API_KEY} from "~/config/alchemy"
@@ -27,7 +28,7 @@ export async function fetchNFTsForOwner(
 ): Promise<NFTBalance[]> {
   try {
     if (!ALCHEMY_API_KEY) {
-      console.warn("Alchemy API key not configured, skipping NFT fetch")
+      logger.warn("Alchemy API key not configured, skipping NFT fetch")
       return []
     }
 
@@ -50,7 +51,7 @@ export async function fetchNFTsForOwner(
     const data = await response.json()
 
     if (data.error) {
-      console.error("Alchemy API error:", data.error)
+      logger.error("Alchemy API error:", data.error)
       return []
     }
 
@@ -70,7 +71,7 @@ export async function fetchNFTsForOwner(
       balance: nft.balance?.toString(),
     }))
   } catch (error) {
-    console.error("Error fetching NFTs:", error)
+    logger.error("Error fetching NFTs:", error)
     return []
   }
 }
@@ -85,7 +86,7 @@ export async function fetchNFTMetadata(
 ): Promise<NFTBalance | null> {
   try {
     if (!ALCHEMY_API_KEY) {
-      console.warn("Alchemy API key not configured")
+      logger.warn("Alchemy API key not configured")
       return null
     }
 
@@ -108,7 +109,7 @@ export async function fetchNFTMetadata(
     const nft = await response.json()
 
     if (nft.error) {
-      console.error("Alchemy API error:", nft.error)
+      logger.error("Alchemy API error:", nft.error)
       return null
     }
 
@@ -127,7 +128,7 @@ export async function fetchNFTMetadata(
       balance: nft.balance?.toString(),
     }
   } catch (error) {
-    console.error("Error fetching NFT metadata:", error)
+    logger.error("Error fetching NFT metadata:", error)
     return null
   }
 }
@@ -161,14 +162,14 @@ export async function fetchCollectionFloorPrice(
     const data = await response.json()
 
     if (data.error) {
-      console.error("Alchemy API error:", data.error)
+      logger.error("Alchemy API error:", data.error)
       return null
     }
 
     // Return floor price in ETH
     return data.openSea?.floorPrice || null
   } catch (error) {
-    console.error("Error fetching floor price:", error)
+    logger.error("Error fetching floor price:", error)
     return null
   }
 }

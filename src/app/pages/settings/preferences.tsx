@@ -1,11 +1,13 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { useTheme } from "next-themes"
 import { ArrowLeft, Sun, Moon, Monitor } from "lucide-react"
-import {Button, Text, RadioGroup, Flex, Card, Heading, RadioCards} from "@radix-ui/themes"
+import {Button, Text, RadioGroup, Flex, Card, Heading, RadioCards, Switch} from "@radix-ui/themes"
 import { BottomNavigation } from "~app/components/navigation"
 
 import { getAutoLockTimeout, setAutoLockTimeout } from "~services/security"
+import { getAnalyticsConsent, loadAnalyticsConsent, setAnalyticsConsent } from "~services/analytics"
 import { toast } from "sonner"
 import {PageBody, PageContainer, PageHeader, PageHeading} from "~components/PageContainer";
 
@@ -13,9 +15,11 @@ export function SettingsPreferencesPage() {
   const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
   const [autoLockTimeout, setAutoLockTimeoutState] = useState(5 * 60 * 1000)
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false)
 
   useEffect(() => {
     loadAutoLockTimeout()
+    loadAnalyticsConsent().then(() => setAnalyticsEnabled(getAnalyticsConsent()))
   }, [])
 
   const loadAutoLockTimeout = async () => {
@@ -23,7 +27,7 @@ export function SettingsPreferencesPage() {
       const timeout = await getAutoLockTimeout()
       setAutoLockTimeoutState(timeout)
     } catch (error) {
-      console.error('Failed to load auto-lock timeout:', error)
+      logger.error('Failed to load auto-lock timeout:', error)
     }
   }
 
@@ -38,8 +42,19 @@ export function SettingsPreferencesPage() {
       setAutoLockTimeoutState(newTimeout)
       toast.success(`Auto-lock set to ${newTimeout / (60 * 1000)} minutes`)
     } catch (error) {
-      console.error('Failed to update auto-lock timeout:', error)
+      logger.error('Failed to update auto-lock timeout:', error)
       toast.error('Failed to update auto-lock timeout')
+    }
+  }
+
+  const handleAnalyticsChange = async (enabled: boolean) => {
+    try {
+      await setAnalyticsConsent(enabled)
+      setAnalyticsEnabled(enabled)
+      toast.success(enabled ? "Analytics enabled" : "Analytics disabled")
+    } catch (error) {
+      logger.error("Failed to update analytics consent:", error)
+      toast.error("Failed to update analytics setting")
     }
   }
 
@@ -154,6 +169,24 @@ export function SettingsPreferencesPage() {
               </Flex>
             </RadioGroup.Root>
           </div>
+
+          {/* Analytics consent */}
+          <Card>
+            <Flex direction={"column"} gap={"2"}>
+              <Text size={"2"} weight={"bold"}>Usage analytics</Text>
+              <Text size={"1"}>
+                Share anonymous usage events to help improve Wallet Pro. Off by default; you can change this any time.
+              </Text>
+              <Flex align={"center"} justify={"between"} gap={"3"} mt={"2"}>
+                <Text size={"2"}>Send analytics</Text>
+                <Switch
+                  color={"grass"}
+                  checked={analyticsEnabled}
+                  onCheckedChange={handleAnalyticsChange}
+                />
+              </Flex>
+            </Flex>
+          </Card>
         </div>
       </PageBody>
 

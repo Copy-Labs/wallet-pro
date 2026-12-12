@@ -1,13 +1,34 @@
 import type { Address, Chain } from "viem"
 
+/**
+ * Public account shape. Safe to hand to the UI: it never contains key
+ * material, only the derived address.
+ */
 export interface WalletAccount {
   id: string
   name: string
   address: Address
-  privateKey: string // Encrypted in storage
   createdAt: number
   lastUsed: number
   accountType?: 'smart' | 'imported'
+}
+
+/** AES-GCM payload produced by the key vault. */
+export interface EncryptedKey {
+  version: 2
+  /** base64(iv + ciphertext) */
+  ciphertext: string
+}
+
+/**
+ * Background-only account record as persisted. `privateKey` is the legacy
+ * plaintext field kept solely for one-time migration; new records only carry
+ * `encryptedPrivateKey`.
+ */
+export interface StoredWalletAccount extends WalletAccount {
+  encryptedPrivateKey?: EncryptedKey
+  /** @deprecated legacy plaintext key, migrated on unlock */
+  privateKey?: string
 }
 
 export interface AccountBalance {
@@ -28,8 +49,15 @@ export interface TokenBalance {
 }
 
 export interface StoredAccounts {
-  accounts: WalletAccount[]
+  schemaVersion?: number
+  accounts: StoredWalletAccount[]
   activeAccountId: string | null
+}
+
+/** Strip key material before an account crosses into UI state. */
+export function toPublicAccount(account: StoredWalletAccount): WalletAccount {
+  const { encryptedPrivateKey: _encrypted, privateKey: _legacy, ...publicAccount } = account
+  return publicAccount
 }
 
 export interface NetworkSettings {

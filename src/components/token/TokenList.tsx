@@ -70,10 +70,11 @@ export function TokenList({ tokens, isLoading, onRefresh, totalTokenValue, onAdd
         case 'symbol':
           return a.symbol.localeCompare(b.symbol)
         case 'value':
-        default:
+        default: {
           const valueA = a.usdValue || 0
           const valueB = b.usdValue || 0
           return valueB - valueA // Higher value first
+        }
       }
     })
 

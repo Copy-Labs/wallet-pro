@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React, { useState, useEffect } from "react"
 import { Wifi, WifiOff, Plus } from "lucide-react"
 import { useNavigate } from "react-router-dom"
@@ -84,17 +85,17 @@ export function NetworkSelector() {
       (networkType === 'testnet') ? isTestnetChain(net.name) : !isTestnetChain(net.name)
     )
 
-    console.log('🔍 Checking custom networks:', customNetworksForType.length, customNetworks)
+    logger.debug('🔍 Checking custom networks:', customNetworksForType.length, customNetworks)
 
     // Set custom networks to checking status
     for (const customNet of customNetworksForType) {
-      console.log('⚡ Setting custom network to checking:', customNet.name)
+      logger.debug('⚡ Setting custom network to checking:', customNet.name)
       setCustomNetworkStatus(customNet.id, 'checking')
     }
 
     // Check custom network connectivity
     for (const customNet of customNetworksForType) {
-      console.log('🔗 Checking custom network:', customNet.name, 'RPC:', customNet.rpcUrl)
+      logger.debug('🔗 Checking custom network:', customNet.name, 'RPC:', customNet.rpcUrl)
 
       try {
         // Create a temporary chain object for the custom network (consistent with network-health-monitor)
@@ -117,14 +118,14 @@ export function NetworkSelector() {
           transport: http(customNet.rpcUrl)
         })
 
-        console.log('📡 Calling getBlockNumber for', customNet.name)
+        logger.debug('📡 Calling getBlockNumber for', customNet.name)
         // Simple check: get block number
         const blockNumber = await client.getBlockNumber()
-        console.log('✅ Custom network online:', customNet.name, 'Block:', blockNumber)
+        logger.debug('✅ Custom network online:', customNet.name, 'Block:', blockNumber)
 
         setCustomNetworkStatus(customNet.id, 'online')
       } catch (error) {
-        console.error('❌ Custom network failed:', customNet.name, 'Error:', error)
+        logger.error('❌ Custom network failed:', customNet.name, 'Error:', error)
         setCustomNetworkStatus(customNet.id, 'offline')
       }
     }
@@ -173,7 +174,7 @@ export function NetworkSelector() {
 
       // Re-check statuses occasionally (every 30 seconds via setInterval could be added)
     } catch (error) {
-      console.error("Error switching network:", error)
+      logger.error("Error switching network:", error)
     } finally {
       setIsLoading(false)
     }

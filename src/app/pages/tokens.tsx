@@ -1,3 +1,5 @@
+import { logger } from "~utils/logger"
+import { captureAnalytics } from "~services/analytics"
 import { WalletHeader } from "~components/wallet/wallet-header"
 import { BottomNavigation } from "~app/components/navigation"
 import { Box, Callout, Flex, Heading, Section, Text } from "@radix-ui/themes"
@@ -9,7 +11,6 @@ import { TokenList } from "~components/token/TokenList"
 import type { TokenBalance } from "~types/account"
 import { addCustomTokenForNetwork, validateCustomToken } from "~services/customTokens"
 import { fetchAccountBalance } from "~services/balance"
-import posthog from "posthog-js"
 import type {Address} from "viem";
 import { useNavigate } from "react-router-dom"
 
@@ -24,7 +25,7 @@ export function TokensPage() {
   const [tokensLoading, setTokensLoading] = useState(false)
 
   // Add posthog events
-  posthog.capture('walletpro tokens page', { property: 'Tokens page' })
+  captureAnalytics('walletpro tokens page', { property: 'Tokens page' })
 
   // Fetch token balances on component mount and when dependencies change
   useEffect(() => {
@@ -36,7 +37,7 @@ export function TokensPage() {
         const accountBalance = await fetchAccountBalance(activeAccount.address, selectedNetwork)
         setTokens(accountBalance.tokens)
       } catch (error) {
-        console.error("Error fetching tokens:", error)
+        logger.error("Error fetching tokens:", error)
         setTokens([])
       } finally {
         setTokensLoading(false)
@@ -55,7 +56,7 @@ export function TokensPage() {
       const accountBalance = await fetchAccountBalance(activeAccount.address, selectedNetwork)
       setTokens(accountBalance.tokens)
     } catch (error) {
-      console.error("Error refreshing tokens:", error)
+      logger.error("Error refreshing tokens:", error)
       setTokens([])
     } finally {
       setTokensLoading(false)
@@ -66,7 +67,7 @@ export function TokensPage() {
   const handleAddCustomToken = async (tokenData: { address: Address; symbol: string; decimals: number; name?: string }) => {
     const validationError = validateCustomToken(tokenData)
     if (validationError) {
-      console.error("Validation error:", validationError)
+      logger.error("Validation error:", validationError)
       // You might want to show this error to the user
       return
     }
@@ -76,7 +77,7 @@ export function TokensPage() {
       // After adding, refresh the token list to include the new token
       refreshTokenBalances()
     } catch (error) {
-      console.error("Failed to add custom token:", error)
+      logger.error("Failed to add custom token:", error)
       // You might want to show this error to the user
     }
   }

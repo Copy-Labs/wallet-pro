@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import {
   AlertDialog,
   Avatar,
@@ -90,7 +91,7 @@ export default function ChainListExplorerDetailsPage() {
       const result = await validateRpcEndpoint(rpcUrl)
       return result.isValid
     } catch (error) {
-      console.error('RPC test failed:', error)
+      logger.error('RPC test failed:', error)
       return false
     } finally {
       setTestingRpc(false)
@@ -144,7 +145,7 @@ export default function ChainListExplorerDetailsPage() {
       setShowSuccessDialog(true)
 
     } catch (error) {
-      console.error('Failed to add network:', error)
+      logger.error('Failed to add network:', error)
       alert('Failed to add network. Please try again.')
     } finally {
       setSaving(false)

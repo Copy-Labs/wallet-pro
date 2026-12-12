@@ -2,7 +2,6 @@ import {Button, Card, Dialog, Flex, IconButton, Strong, Text, Tooltip} from "@ra
 import { QRCodeSVG } from "qrcode.react"
 import { useUIStore } from "~/store/ui-store"
 import {chainMetadata, isTestnetChain} from "~/config/chains"
-import Link from "next/link"
 import {Copy, LucideCopy, LucideX} from "lucide-react";
 import React from "react";
 import CopyTextComponent from "~components/CopyToClipboard";

@@ -5,7 +5,8 @@
 
 import browser from 'webextension-polyfill'
 import { ethErrors } from 'eth-rpc-errors'
-import { Storage } from "@plasmohq/storage"
+import { logger } from '~utils/logger'
+import { migrateSyncToLocal, WalletStorage } from '~utils/storageArea'
 import { getActiveAccount } from '~services/wallet'
 import {
   getSelectedNetwork, saveSelectedNetwork, getCustomNetworkByChainId, saveCustomNetwork,
@@ -27,10 +28,21 @@ import {
 import {
   isWalletLocked,
   updateLastActivity,
-  startAutoLockTimer,
+  ensureAutoLockAlarm,
+  handleAutoLockAlarm,
 } from '~services/security'
 import type {Chain} from "viem";
 import {TransactionStatusMonitor} from "~services/transactionStatusMonitor";
+import {
+  APPROVAL_TTL_MS,
+  ApprovalRegistry,
+  createApprovalId,
+  isTrustedApprovalSender,
+  type ApprovalRequest
+} from '~background/approvalRegistry'
+import { validateChainConfig } from '~background/chainValidation'
+import { forwardToRPC } from '~background/forwardRpc'
+import { isPublicMethod, UNLOCK_PROMPT_METHODS } from '~background/publicMethods'
 
 interface RequestContext {
   origin: string;
@@ -53,7 +65,26 @@ interface Permission {
  */
 export class Index {
   private connectedPorts = new Map<string, browser.Runtime.Port>();
-  private pendingApprovals = new Map<string, any>();
+  private approvals = new ApprovalRegistry()
+  private approvalKeepAlive: ReturnType<typeof setInterval> | null = null
+
+  /**
+   * MV3 service workers are suspended when idle, but a pending approval holds
+   * an in-memory resolver that would be lost. Extend the worker's life with a
+   * cheap extension API call only while an approval is pending; it stops by
+   * itself once nothing is pending.
+   */
+  private startApprovalKeepAlive(): void {
+    if (this.approvalKeepAlive) return
+    this.approvalKeepAlive = setInterval(() => {
+      if (this.approvals.size === 0) {
+        clearInterval(this.approvalKeepAlive!)
+        this.approvalKeepAlive = null
+        return
+      }
+      browser.runtime.getPlatformInfo().catch(() => {})
+    }, 20_000)
+  };
   // Store pending connection request for delayed processing after unlock
   private pendingConnectionRequest: {
     resolve: (value: any) => void;
@@ -78,47 +109,80 @@ export class Index {
     })
   }
 
+  private get approvalPageUrl(): string {
+    return browser.runtime.getURL('approval.html')
+  }
+
   /**
-   * Setup listener for approval responses
+   * Setup listener for approval traffic from the approval page
    */
   private setupMessageListener(): void {
     browser.runtime.onMessage.addListener((message, sender) => {
-      if (message.type === 'approval_response') {
-        this.handleApprovalResponse(message.data)
+      if (message?.type === 'approval_response') {
+        this.handleApprovalResponse(message.data, sender)
+        return false
+      }
+      if (message?.type === 'wallet_getApprovalRequest') {
+        return this.getApprovalRequest(message.id, sender)
       }
       return false
     })
   }
 
   /**
+   * Return a pending request to the approval page. The page never receives
+   * request data through its URL.
+   */
+  private async getApprovalRequest(
+    id: string,
+    sender?: browser.Runtime.MessageSender
+  ): Promise<{ request: ApprovalRequest; requestHash: string }> {
+    if (!isTrustedApprovalSender(sender?.url, this.approvalPageUrl)) {
+      throw new Error('Untrusted sender')
+    }
+
+    const entry = this.approvals.get(id)
+    if (!entry || Date.now() - entry.createdAt > APPROVAL_TTL_MS) {
+      throw new Error('Approval request not found or expired')
+    }
+
+    return { request: entry.request, requestHash: entry.requestHash }
+  }
+
+  /**
    * Handle approval response from popup
    */
-  private handleApprovalResponse(data: any): void {
-    const approval = this.pendingApprovals.get(data.id)
+  private handleApprovalResponse(data: any, sender?: browser.Runtime.MessageSender): void {
+    if (!isTrustedApprovalSender(sender?.url, this.approvalPageUrl)) {
+      logger.warn('[Background] Ignoring approval response from untrusted sender:', sender?.url)
+      return
+    }
+
+    // Validates id, expiry and that the response matches the shown request
+    const approval = this.approvals.consume(data?.id, data?.requestHash)
     if (!approval) {
-      console.warn('[Background] No pending approval found for:', data.id)
+      logger.warn('[Background] No pending approval found for:', data?.id)
       return
     }
 
     // Check if this is a network switch approval
-    if (approval.request?.type === 'switchNetwork') {
-      this.pendingApprovals.delete(data.id)
-
+    if (approval.request.type === 'switchNetwork') {
       if (data.approved && approval.resolve) {
         // Perform the actual network switch
-        this.performNetworkSwitchAsync(approval.targetChain, approval.targetCustomNetwork)
+        this.performNetworkSwitchAsync(
+          approval.targetChain as Chain,
+          (approval.targetCustomNetwork as CustomNetwork | null) ?? null
+        )
           .then(() => approval.resolve(true))
           .catch(error => {
-            console.error('[Background] Network switch failed:', error)
-            approval.reject(error)
+            logger.error('[Background] Network switch failed:', error)
+            approval.reject?.(error)
           })
       } else if (approval.reject) {
         approval.reject(ethErrors.provider.userRejectedRequest())
       }
       return
     }
-
-    this.pendingApprovals.delete(data.id)
 
     if (data.approved && approval.resolve) {
       approval.resolve(data.account || true)
@@ -131,7 +195,7 @@ export class Index {
    * Handle network switch approval request from UI
    */
   private async handleNetworkSwitchApprovalRequest(data: any): Promise<void> {
-    console.log('[Background] Network switch approval request:', data)
+    logger.debug('[Background] Network switch approval request:', data)
 
     const { id, targetChain } = data
 
@@ -166,7 +230,7 @@ export class Index {
     try {
       await this.showNetworkSwitchApprovalPopup(id, targetChain)
     } catch (error) {
-      console.error('[Background] Network switch approval failed:', error)
+      logger.error('[Background] Network switch approval failed:', error)
       // Send response back to UI
       chrome.runtime.sendMessage({
         type: 'network_switch_response',
@@ -180,38 +244,23 @@ export class Index {
   }
 
   /**
-   * Show network switch approval popup
+   * Open the approval page for a request and wait for the user's decision.
+   * Only the opaque id is passed in the URL; the page fetches the request.
    */
-  private async showNetworkSwitchApprovalPopup(approvalId: string, targetChain: any): Promise<void> {
-    console.log('[Background] Showing network switch approval popup:', approvalId, targetChain)
+  private async openApprovalWindow(
+    request: ApprovalRequest,
+    extra: Record<string, unknown> = {}
+  ): Promise<any> {
+    const entry = await this.approvals.add(request, extra)
+    this.startApprovalKeepAlive()
 
-    // Create approval request
-    const requestId = `approval_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
-    const request = {
-      id: requestId,
-      type: 'switchNetwork',
-      origin: 'Smart Wallet Pro',
-      url: window.location.origin,
-      timestamp: Date.now(),
-      targetChain
-    }
+    const approvalUrl = browser.runtime.getURL(
+      `approval.html?id=${encodeURIComponent(request.id)}`
+    )
 
-    // Store pending approval with chain information
-    this.pendingApprovals.set(requestId, {
-      request,
-      resolve: null,
-      reject: null,
-      targetChain,
-      approvalId
-    })
+    logger.debug('[Background] Opening approval window:', request.type, request.id)
 
-    // Get extension URL for approval page
-    const approvalUrl = browser.runtime.getURL(`tabs/approval.html?request=${encodeURIComponent(JSON.stringify(request))}`)
-
-    console.log('[Background] Opening network switch approval URL:', approvalUrl)
-
-    // Create popup window
-    const popup = await browser.windows.create({
+    await browser.windows.create({
       url: approvalUrl,
       type: 'popup',
       width: 420,
@@ -219,95 +268,65 @@ export class Index {
       focused: true
     })
 
-    // Wait for approval response
     return new Promise((resolve, reject) => {
-      const approval = this.pendingApprovals.get(requestId)
-      if (approval) {
-        approval.resolve = resolve
-        approval.reject = reject
-      }
-
-      // Timeout after 5 minutes
-      setTimeout(() => {
-        if (this.pendingApprovals.has(requestId)) {
-          this.pendingApprovals.delete(requestId)
-          reject(new Error('Network switch approval timed out'))
-        }
-      }, 5 * 60 * 1000)
+      entry.resolve = resolve
+      entry.reject = reject
+      this.approvals.startTimeout(request.id, () => {
+        reject(ethErrors.provider.userRejectedRequest())
+      })
     })
+  }
+
+  /**
+   * Show network switch approval popup
+   */
+  private async showNetworkSwitchApprovalPopup(approvalId: string, targetChain: any): Promise<void> {
+    logger.debug('[Background] Showing network switch approval popup:', approvalId, targetChain)
+
+    await this.openApprovalWindow(
+      {
+        id: createApprovalId(),
+        type: 'switchNetwork',
+        origin: 'Wallet Pro',
+        url: window.location.origin,
+        timestamp: Date.now(),
+        targetChain
+      },
+      { targetChain, approvalId }
+    )
   }
 
   /**
    * Show approval popup for dapp network switch requests
    */
   private async showDappNetworkSwitchApproval(targetChain: Chain, targetCustomNetwork: CustomNetwork | null, context: RequestContext): Promise<any> {
-    console.log('[Background] Showing dapp network switch approval popup for:', targetChain.name)
+    logger.debug('[Background] Showing dapp network switch approval popup for:', targetChain.name)
 
-    // Create approval request
-    const requestId = `approval_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
-    const request = {
-      id: requestId,
-      type: 'switchNetwork',
-      origin: context.origin,
-      url: context.url,
-      timestamp: Date.now(),
-      targetChain: {
-        id: targetChain.id,
-        name: targetChain.name,
-        nativeCurrency: targetChain.nativeCurrency,
-        rpcUrls: targetChain.rpcUrls,
-        blockExplorers: targetChain.blockExplorers,
-        isCustom: !!targetCustomNetwork
-      }
-    }
-
-    // Store pending approval with chain information and context
-    this.pendingApprovals.set(requestId, {
-      request,
-      resolve: null,
-      reject: null,
-      targetChain,
-      targetCustomNetwork,
-      context
-    })
-
-    // Get extension URL for approval page
-    const approvalUrl = browser.runtime.getURL(`tabs/approval.html?request=${encodeURIComponent(JSON.stringify(request))}`)
-
-    console.log('[Background] Opening dapp network switch approval URL:', approvalUrl)
-
-    // Create popup window
-    const popup = await browser.windows.create({
-      url: approvalUrl,
-      type: 'popup',
-      width: 420,
-      height: 600,
-      focused: true
-    })
-
-    // Wait for approval response
-    return new Promise((resolve, reject) => {
-      const approval = this.pendingApprovals.get(requestId)
-      if (approval) {
-        approval.resolve = resolve
-        approval.reject = reject
-      }
-
-      // Timeout after 5 minutes
-      setTimeout(() => {
-        if (this.pendingApprovals.has(requestId)) {
-          this.pendingApprovals.delete(requestId)
-          reject(new Error('Network switch approval timed out'))
+    return this.openApprovalWindow(
+      {
+        id: createApprovalId(),
+        type: 'switchNetwork',
+        origin: context.origin,
+        url: context.url,
+        timestamp: Date.now(),
+        targetChain: {
+          id: targetChain.id,
+          name: targetChain.name,
+          nativeCurrency: targetChain.nativeCurrency,
+          rpcUrls: targetChain.rpcUrls,
+          blockExplorers: targetChain.blockExplorers,
+          isCustom: !!targetCustomNetwork
         }
-      }, 5 * 60 * 1000)
-    })
+      },
+      { targetChain, targetCustomNetwork, context }
+    )
   }
 
   /**
    * Perform the actual network switch after approval
    */
   private async performNetworkSwitchAsync(targetChain: Chain, targetCustomNetwork?: CustomNetwork): Promise<void> {
-    console.log('[Background] Performing network switch to:', targetChain.name)
+    logger.debug('[Background] Performing network switch to:', targetChain.name)
 
     try {
       if (targetCustomNetwork) {
@@ -335,9 +354,9 @@ export class Index {
         // Ignore errors if UI is not listening (popup closed, etc.)
       })
 
-      console.log('[Background] Network switch completed successfully')
+      logger.debug('[Background] Network switch completed successfully')
     } catch (error) {
-      console.error('[Background] Network switch failed:', error)
+      logger.error('[Background] Network switch failed:', error)
       throw error
     }
   }
@@ -349,7 +368,7 @@ export class Index {
     const portId = `${port.sender?.tab?.id || 'unknown'}-${Date.now()}`;
     this.connectedPorts.set(portId, port);
 
-    console.log('[Background] Content script connected:', portId);
+    logger.debug('[Background] Content script connected:', portId);
 
     // Listen for messages
     port.onMessage.addListener(async (message) => {
@@ -358,7 +377,7 @@ export class Index {
 
     // Handle disconnect
     port.onDisconnect.addListener(() => {
-      console.log('[Background] Content script disconnected:', portId);
+      logger.debug('[Background] Content script disconnected:', portId);
       this.connectedPorts.delete(portId);
     });
   }
@@ -367,44 +386,16 @@ export class Index {
    * Check if wallet is locked before processing request
    */
   private async checkWalletLocked(method: string, context: RequestContext): Promise<void> {
-    // Methods that don't require unlock
-    const publicMethods = [
-      'eth_chainId',
-      'eth_blockNumber',
-      'eth_call',
-      'eth_estimateGas',
-      'eth_gasPrice',
-      'eth_getBalance',
-      'eth_getCode',
-      'eth_getTransactionByHash',
-      'eth_getTransactionReceipt',
-      'eth_getTransactionCount',
-      'eth_getBlockByNumber',
-      'eth_getBlockByHash',
-      'net_version',
-      'web3_clientVersion',
-      // Provider initialization should be public - dApps need initial state without unlock
-      'wallet_getInitialState',
-      // Disconnect operations should be public - no need to unlock wallet to disconnect
-      'wallet_revokePermissions',
-      'wallet_disconnectDapp',
-      // Watch asset is public - adding tokens should be allowed without unlock
-      'wallet_watchAsset'
-    ]
-
-    if (publicMethods.includes(method)) {
+    if (isPublicMethod(method)) {
       return // Public methods don't require unlock
     }
 
     // Check if wallet is locked
     const locked = await isWalletLocked()
     if (locked) {
-      console.log('Smart WalletPro is locked - queuing for unlock');
-      // For connection methods, show unlock popup instead of error
-      const connectMethods = ['eth_requestAccounts', 'wallet_requestPermissions']
-      const permissionMethods = ['wallet_getPermissions']
-
-      if (connectMethods.includes(method) || permissionMethods.includes(method)) {
+      logger.debug('Smart WalletPro is locked - queuing for unlock');
+      // For connection/permission methods, show unlock popup instead of error
+      if (UNLOCK_PROMPT_METHODS.has(method)) {
         // Try auto-popup + queue combo for best UX
         await this.popAndQueueForUnlock(method, context)
         return
@@ -470,7 +461,7 @@ export class Index {
   ): Promise<unknown> {
     const { method, params } = request;
 
-    console.log('[Background] RPC Request:', method, params, context.origin);
+    logger.debug('[Background] RPC Request:', method, params, context.origin);
 
     // Route to appropriate handler
     switch (method) {
@@ -548,7 +539,7 @@ export class Index {
       case 'eth_getBlockByNumber':
       case 'eth_getBlockByHash':
       case 'net_version':
-        return this.forwardToRPC(method, params, context);
+        return forwardToRPC(method, params);
 
       default:
         throw ethErrors.rpc.methodNotSupported({
@@ -591,7 +582,7 @@ export class Index {
    */
   private async reportOtherWallets(params: any, context: RequestContext): Promise<void> {
     const wallets = params?.[0] || [];
-    console.log('[Background] Other wallets detected:', wallets);
+    logger.debug('[Background] Other wallets detected:', wallets);
 
     // TODO: Store this information for wallet selection UI
     // You can use browser.storage.local to persist this
@@ -604,9 +595,9 @@ export class Index {
    */
   private async requestAccounts(context: RequestContext): Promise<string[]> {
     // Check if already connected
-    console.log('[Background] Inside Request accounts:', context.origin);
+    logger.debug('[Background] Inside Request accounts:', context.origin);
     const isConnected = await this.isOriginConnected(context.origin)
-    console.log('[Background] Request accounts:', context.origin, isConnected);
+    logger.debug('[Background] Request accounts:', context.origin, isConnected);
 
     if (isConnected) {
       return this.getAccounts(context)
@@ -676,7 +667,7 @@ export class Index {
   private async switchChain(params: any, context: RequestContext): Promise<null> {
     const [{ chainId }] = params
 
-    console.log('[Background] Switch chain request:', chainId, 'from:', context.origin)
+    logger.debug('[Background] Switch chain request:', chainId, 'from:', context.origin)
 
     // Convert hex chainId to number
     const chainIdNum = typeof chainId === 'string' ? parseInt(chainId, 16) : chainId
@@ -712,7 +703,7 @@ export class Index {
     // Check if requested network is already active
     const currentChainId = await getSelectedNetwork()
     if (chainIdNum === currentChainId) {
-      console.log('[Background] Network switch request: already on target network, no popup needed')
+      logger.debug('[Background] Network switch request: already on target network, no popup needed')
       // Just emit chainChanged to notify dapp we're already on the requested network
       await this.emitChainChanged(chainIdNum)
       return null
@@ -721,97 +712,9 @@ export class Index {
     // Different network - show approval popup for network switch requests from dapps
     await this.showDappNetworkSwitchApproval(targetChain, targetCustomNetwork, context)
 
-    console.log('[Background] Network switch approved for:', targetChain.name, chainIdNum)
+    logger.debug('[Background] Network switch approved for:', targetChain.name, chainIdNum)
 
     return null
-  }
-
-  /**
-   * Validate chain configuration according to MetaMask specification
-   */
-  private validateChainConfig(chainConfig: any): { isValid: boolean; errors: string[] } {
-    const errors: string[] = []
-
-    // Required: chainId
-    if (!chainConfig.chainId) {
-      errors.push('chainId is required')
-    } else {
-      const chainIdNum = typeof chainConfig.chainId === 'string'
-        ? parseInt(chainConfig.chainId, 16)
-        : chainConfig.chainId
-
-      if (isNaN(chainIdNum) || chainIdNum <= 0) {
-        errors.push('chainId must be a positive number')
-      }
-    }
-
-    // Required: chainName
-    if (!chainConfig.chainName || typeof chainConfig.chainName !== 'string' || chainConfig.chainName.trim().length === 0) {
-      errors.push('chainName is required and must be a non-empty string')
-    }
-
-    // Required: nativeCurrency (with name, symbol, decimals)
-    if (!chainConfig.nativeCurrency) {
-      errors.push('nativeCurrency is required')
-    } else {
-      const currency = chainConfig.nativeCurrency
-
-      if (!currency.name || typeof currency.name !== 'string' || currency.name.trim().length === 0) {
-        errors.push('nativeCurrency.name is required and must be a non-empty string')
-      }
-
-      if (!currency.symbol || typeof currency.symbol !== 'string' || currency.symbol.trim().length === 0) {
-        errors.push('nativeCurrency.symbol is required and must be a non-empty string')
-      }
-
-      if (!currency.decimals || typeof currency.decimals !== 'number' || currency.decimals < 0 || currency.decimals > 18) {
-        errors.push('nativeCurrency.decimals must be a number between 0 and 18')
-      }
-    }
-
-    // Required: rpcUrls (array of strings)
-    if (!chainConfig.rpcUrls || !Array.isArray(chainConfig.rpcUrls) || chainConfig.rpcUrls.length === 0) {
-      errors.push('rpcUrls is required and must be a non-empty array')
-    } else {
-      // Check if all rpcUrls are valid strings
-      const invalidUrls = chainConfig.rpcUrls.filter((url: any) =>
-        !url || typeof url !== 'string' || !url.trim() || !this.isValidUrl(url.trim())
-      )
-      if (invalidUrls.length > 0) {
-        errors.push('rpcUrls must contain valid URLs')
-      }
-    }
-
-    // Optional: blockExplorerUrls (if provided, must be array of strings)
-    if (chainConfig.blockExplorerUrls !== undefined) {
-      if (!Array.isArray(chainConfig.blockExplorerUrls)) {
-        errors.push('blockExplorerUrls must be an array')
-      } else {
-        const invalidUrls = chainConfig.blockExplorerUrls.filter((url: any) =>
-          url && (typeof url !== 'string' || !this.isValidUrl(url.trim()))
-        )
-        if (invalidUrls.length > 0) {
-          errors.push('blockExplorerUrls must contain valid URLs')
-        }
-      }
-    }
-
-    return {
-      isValid: errors.length === 0,
-      errors,
-    }
-  }
-
-  /**
-   * Simple URL validation helper
-   */
-  private isValidUrl(url: string): boolean {
-    try {
-      new URL(url)
-      return true
-    } catch {
-      return false
-    }
   }
 
   /**
@@ -820,10 +723,10 @@ export class Index {
   private async addChain(params: any): Promise<null> {
     const [chainConfig] = params
 
-    console.log('[Background] Add chain request:', chainConfig)
+    logger.debug('[Background] Add chain request:', chainConfig)
 
     // Validate chain configuration according to MetaMask specification
-    const validation = this.validateChainConfig(chainConfig)
+    const validation = validateChainConfig(chainConfig)
     if (!validation.isValid) {
       throw ethErrors.rpc.invalidParams({
         message: `Invalid chain configuration: ${validation.errors.join(', ')}`
@@ -893,7 +796,7 @@ export class Index {
   private async personalSign(params: any, context: RequestContext): Promise<string> {
     const [message, address] = params
 
-    console.log('[Background] Personal sign request:', { message, address })
+    logger.debug('[Background] Personal sign request:', { message, address })
 
     // Show approval popup
     await this.showApprovalPopup('sign', {
@@ -906,10 +809,10 @@ export class Index {
     // Use signing service to actually sign
     try {
       const signature = await signPersonalMessage(message, address)
-      console.log('[Background] Signature created:', signature)
+      logger.debug('[Background] Signature created:', signature)
       return signature
     } catch (error) {
-      console.error('[Background] Signing failed:', error)
+      logger.error('[Background] Signing failed:', error)
       throw ethErrors.rpc.internal({
         message: `Signing failed: ${error.message}`
       })
@@ -923,7 +826,7 @@ export class Index {
   private async legacySign(params: any, context: RequestContext): Promise<string> {
     const [address, message] = params
 
-    console.log('[Background] Legacy sign request:', { address, message })
+    logger.debug('[Background] Legacy sign request:', { address, message })
 
     // Show approval popup with warning
     await this.showApprovalPopup('sign', {
@@ -937,10 +840,10 @@ export class Index {
     // Use signing service to actually sign
     try {
       const signature = await signLegacy(message, address)
-      console.log('[Background] Legacy signature created:', signature)
+      logger.debug('[Background] Legacy signature created:', signature)
       return signature
     } catch (error) {
-      console.error('[Background] Legacy signing failed:', error)
+      logger.error('[Background] Legacy signing failed:', error)
       throw ethErrors.rpc.internal({
         message: `Signing failed: ${error.message}`
       })
@@ -953,7 +856,7 @@ export class Index {
   private async signTypedData(params: any, context: RequestContext): Promise<string> {
     const [address, typedData] = params
 
-    console.log('[Background] Sign typed data request:', { address, typedData })
+    logger.debug('[Background] Sign typed data request:', { address, typedData })
 
     // Show approval popup
     await this.showApprovalPopup('signTypedData', {
@@ -965,10 +868,10 @@ export class Index {
     // Use signing service to actually sign
     try {
       const signature = await signTypedDataService(address, typedData)
-      console.log('[Background] Typed data signature created:', signature)
+      logger.debug('[Background] Typed data signature created:', signature)
       return signature
     } catch (error) {
-      console.error('[Background] Typed data signing failed:', error)
+      logger.error('[Background] Typed data signing failed:', error)
       throw ethErrors.rpc.internal({
         message: `Signing failed: ${error.message}`
       })
@@ -981,7 +884,7 @@ export class Index {
   private async sendTransaction(params: any, context: RequestContext): Promise<string> {
     const [transaction] = params
 
-    console.log('[Background] Send transaction request:', transaction)
+    logger.debug('[Background] Send transaction request:', transaction)
 
     // Validate transaction
     const validation = validateTransaction(transaction)
@@ -1010,10 +913,10 @@ export class Index {
     // Send transaction using signing service
     try {
       const txHash = await sendTransactionService(account.address, transaction)
-      console.log('[Background] Transaction sent:', txHash)
+      logger.debug('[Background] Transaction sent:', txHash)
       return txHash
     } catch (error) {
-      console.error('[Background] Transaction failed:', error)
+      logger.error('[Background] Transaction failed:', error)
       throw ethErrors.rpc.internal({
         message: `Transaction failed: ${error.message}`
       })
@@ -1026,7 +929,7 @@ export class Index {
   private async signTransaction(params: any, context: RequestContext): Promise<string> {
     const [transaction] = params
 
-    console.log('[Background] Sign transaction request:', transaction)
+    logger.debug('[Background] Sign transaction request:', transaction)
 
     // Validate transaction
     const validation = validateTransaction(transaction)
@@ -1055,10 +958,10 @@ export class Index {
     // Sign transaction (without sending)
     try {
       const signedTx = await signTransactionService(account.address, transaction)
-      console.log('[Background] Transaction signed:', signedTx)
+      logger.debug('[Background] Transaction signed:', signedTx)
       return signedTx
     } catch (error) {
-      console.error('[Background] Transaction signing failed:', error)
+      logger.error('[Background] Transaction signing failed:', error)
       throw ethErrors.rpc.internal({
         message: `Transaction signing failed: ${error.message}`
       })
@@ -1070,7 +973,7 @@ export class Index {
    */
   private async requestPermissions(params: any, context: RequestContext): Promise<any[]> {
     const requestedPermissions: Permission[] = params || []
-    console.log('[Background] Request permissions:', requestedPermissions, context.origin, params)
+    logger.debug('[Background] Request permissions:', requestedPermissions, context.origin, params)
 
     // Filter out unsupported permissions
     const supportedPermissions = requestedPermissions.filter((permission: Permission) =>
@@ -1125,7 +1028,7 @@ export class Index {
    */
   private async revokePermissions(params: any, context: RequestContext): Promise<void> {
     const [permissionsToRevoke] = params
-    console.log('[Background] Revoke permissions:', permissionsToRevoke, context.origin)
+    logger.debug('[Background] Revoke permissions:', permissionsToRevoke, context.origin)
 
     try {
       // Disconnect the DApp completely
@@ -1136,7 +1039,7 @@ export class Index {
       this.broadcastEvent('accountsChanged', [], context.origin)
 
     } catch (error) {
-      console.error('[Background] Failed to revoke permissions:', error)
+      logger.error('[Background] Failed to revoke permissions:', error)
       throw ethErrors.rpc.internal({
         message: `Failed to revoke permissions: ${error.message}`
       })
@@ -1161,7 +1064,7 @@ export class Index {
    */
   private async disconnectDApp(params: any, context: RequestContext): Promise<boolean> {
     const [origin] = params
-    console.log('[Background] Disconnect DApp request:', origin)
+    logger.debug('[Background] Disconnect DApp request:', origin)
 
     try {
       const { disconnectDApp } = await import('~services/connectedDApps')
@@ -1172,7 +1075,7 @@ export class Index {
 
       return true
     } catch (error) {
-      console.error('[Background] Failed to disconnect DApp:', error)
+      logger.error('[Background] Failed to disconnect DApp:', error)
       throw ethErrors.rpc.internal({
         message: `Failed to disconnect DApp: ${error.message}`
       })
@@ -1186,7 +1089,7 @@ export class Index {
   private async watchAsset(params: any, context: RequestContext): Promise<boolean> {
     const [assetData] = params
 
-    console.log('[Background] Watch asset request:', assetData, 'from:', context.origin)
+    logger.debug('[Background] Watch asset request:', assetData, 'from:', context.origin)
 
     // Validate asset data according to EIP-747
     if (!assetData || typeof assetData !== 'object') {
@@ -1246,11 +1149,11 @@ export class Index {
     const chainIdStr = await this.getChainId(context)
     const chainId = parseInt(chainIdStr, 16)
 
-    console.log('[Background] Adding token to chain:', chainId, 'symbol:', symbol)
+    logger.debug('[Background] Adding token to chain:', chainId, 'symbol:', symbol)
 
     try {
       // Use Plasmo Storage API (already imported at top of file)
-      const storage = new Storage()
+      const storage = new WalletStorage("local")
 
       // Storage key for custom tokens (matching customTokens.ts)
       const CUSTOM_TOKENS_STORAGE_KEY = 'smart-wallet-pro-custom-tokens'
@@ -1271,7 +1174,7 @@ export class Index {
       )
 
       if (alreadyExists) {
-        console.log('[Background] Token already being watched, skipping:', address)
+        logger.debug('[Background] Token already being watched, skipping:', address)
         return true // Return success as per EIP-747
       }
 
@@ -1290,14 +1193,14 @@ export class Index {
       // Save back to storage (Plasmo should sync this to UI)
       await storage.set(CUSTOM_TOKENS_STORAGE_KEY, allTokens)
 
-      console.log('[Background] Token added successfully:', symbol, address)
+      logger.debug('[Background] Token added successfully:', symbol, address)
 
       // TODO: Explicitly notify UI components about new token addition
       // Could broadcast via runtime messaging or use storage-sync mechanism
 
       return true
     } catch (error) {
-      console.error('[Background] Failed to add custom token:', error)
+      logger.error('[Background] Failed to add custom token:', error)
       throw ethErrors.rpc.internal({
         message: `Failed to watch asset: ${error.message}`
       })
@@ -1333,60 +1236,6 @@ export class Index {
     })
   }
 
-  /**
-   * Forward request to RPC provider
-   */
-  private async forwardToRPC(
-    method: string,
-    params: any,
-    context: RequestContext
-  ): Promise<unknown> {
-    try {
-      // Get current chain
-      const selectedChainId = await getSelectedNetwork()
-
-      // Check if it's a custom network
-      const customNetwork = selectedChainId ? await getCustomNetworkByChainId(selectedChainId) : null
-
-      let client
-      if (customNetwork) {
-        // Use custom network RPC
-        console.log('[Background] Using custom network RPC:', customNetwork.name, customNetwork.rpcUrl)
-        client = createAlchemyClient({
-          id: customNetwork.chainId,
-          name: customNetwork.name,
-          nativeCurrency: customNetwork.currency,
-          rpcUrls: {
-            default: { http: [customNetwork.rpcUrl] },
-            public: { http: [customNetwork.rpcUrl] },
-          },
-          blockExplorers: customNetwork.blockExplorerUrl ? {
-            default: { name: 'Explorer', url: customNetwork.blockExplorerUrl },
-          } : undefined,
-        })
-      } else {
-        // Use predefined chain
-        const chain = selectedChainId ? getChainById(selectedChainId) : defaultChain
-        client = createAlchemyClient(chain)
-      }
-
-      console.log('[Background] Forwarding RPC request:', method, params)
-
-      // Use viem's public client to make the request
-      const result = await client.request({
-        method: method as any,
-        params: params as any
-      })
-
-      return result
-    } catch (error) {
-      console.error('[Background] RPC forwarding failed:', error)
-      throw ethErrors.rpc.internal({
-        message: `RPC request failed: ${error.message}`
-      })
-    }
-  }
-
   // ============================================
   // Helper Methods
   // ============================================
@@ -1394,7 +1243,7 @@ export class Index {
 
 
   private async isOriginConnected(origin: string): Promise<boolean> {
-    console.log('[Background] Checking if origin is connected:', origin);
+    logger.debug('[Background] Checking if origin is connected:', origin);
     const { isOriginConnected } = await import('~services/connectedDApps')
     return await isOriginConnected(origin)
   }
@@ -1411,49 +1260,15 @@ export class Index {
   }
 
   private async showApprovalPopup(type: string, data: any): Promise<any> {
-    console.log('[Background] Showing approval popup:', type, data)
+    logger.debug('[Background] Showing approval popup:', type, data)
 
-    // Create approval request
-    const requestId = `approval_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
-    const request = {
-      id: requestId,
-      type,
+    // `id` and `type` are authoritative: spread the payload first so a dapp
+    // cannot override them.
+    return this.openApprovalWindow({
       ...data,
+      id: createApprovalId(),
+      type,
       timestamp: Date.now()
-    }
-
-    // Store pending approval
-    this.pendingApprovals.set(requestId, { request, resolve: null, reject: null })
-
-    // Get extension URL for approval page
-    const approvalUrl = browser.runtime.getURL(`tabs/approval.html?request=${encodeURIComponent(JSON.stringify(request))}`)
-
-    console.log('[Background] Opening approval URL:', approvalUrl)
-
-    // Create popup window
-    const popup = await browser.windows.create({
-      url: approvalUrl,
-      type: 'popup',
-      width: 420,
-      height: 600,
-      focused: true
-    })
-
-    // Wait for approval response
-    return new Promise((resolve, reject) => {
-      const approval = this.pendingApprovals.get(requestId)
-      if (approval) {
-        approval.resolve = resolve
-        approval.reject = reject
-      }
-
-      // Timeout after 5 minutes
-      setTimeout(() => {
-        if (this.pendingApprovals.has(requestId)) {
-          this.pendingApprovals.delete(requestId)
-          reject(ethErrors.provider.userRejectedRequest())
-        }
-      }, 5 * 60 * 1000)
     })
   }
 
@@ -1489,11 +1304,11 @@ export class Index {
    * Returns a promise that resolves when wallet is unlocked and request is processed
    */
   private async popAndQueueForUnlock(method: string, context: RequestContext): Promise<any> {
-    console.log('[Background] Auto-popup unlock + queuing connection request')
+    logger.debug('[Background] Auto-popup unlock + queuing connection request')
 
     // Prevent multiple simultaneous unlock flows
     if (this.pendingConnectionRequest) {
-      console.log('[Background] Unlock flow already in progress, rejecting duplicate request')
+      logger.debug('[Background] Unlock flow already in progress, rejecting duplicate request')
       throw ethErrors.provider.userRejectedRequest({
         message: 'Another unlock request is in progress. Please complete the current request first.'
       })
@@ -1504,7 +1319,7 @@ export class Index {
 
     // Try different popup methods to open unlock UI
     try {
-      const unlockUrl = browser.runtime.getURL('/tabs/unlock.html?auto=true')
+      const unlockUrl = browser.runtime.getURL('/unlock.html?auto=true')
 
       // Method 1: Try popup window (best UX, least intrusive)
       try {
@@ -1515,9 +1330,9 @@ export class Index {
           height: 600,
           focused: true  // Immediately shown to user
         })
-        console.log('[Background] Auto-popup opened successfully')
+        logger.debug('[Background] Auto-popup opened successfully')
       } catch (popupError) {
-        console.warn('[Background] Popup failed:', popupError.message)
+        logger.warn('[Background] Popup failed:', popupError.message)
 
         // Method 2: Fallback to tab (more intrusive but works)
         try {
@@ -1525,14 +1340,14 @@ export class Index {
             url: unlockUrl,
             active: true
           })
-          console.log('[Background] Auto-tab opened successfully')
+          logger.debug('[Background] Auto-tab opened successfully')
         } catch (tabError) {
-          console.error('[Background] Tab fallback also failed:', tabError.message)
+          logger.error('[Background] Tab fallback also failed:', tabError.message)
           // Continue with polling only
         }
       }
     } catch (error) {
-      console.error('[Background] All auto-open methods failed:', error.message)
+      logger.error('[Background] All auto-open methods failed:', error.message)
       // Continue with polling only
     }
 
@@ -1548,7 +1363,7 @@ export class Index {
       // Set timeout for the entire operation
       setTimeout(() => {
         if (this.pendingConnectionRequest) {
-          console.log('[Background] Unlock operation timed out')
+          logger.debug('[Background] Unlock operation timed out')
           const request = this.pendingConnectionRequest
           request.reject(ethErrors.provider.userRejectedRequest({
             message: 'Unlock operation timed out. Please try again.'
@@ -1569,7 +1384,7 @@ export class Index {
       try {
         const locked = await isWalletLocked()
         if (!locked && this.pendingConnectionRequest) {
-          console.log('[Background] Wallet unlocked - processing queued connection request')
+          logger.debug('[Background] Wallet unlocked - processing queued connection request')
 
           const { resolve, context, method } = this.pendingConnectionRequest
 
@@ -1589,7 +1404,7 @@ export class Index {
           setTimeout(poll, pollInterval)
         }
       } catch (error) {
-        console.error('[Background] Error polling for unlock:', error)
+        logger.error('[Background] Error polling for unlock:', error)
         // If polling fails, clear the request
         if (this.pendingConnectionRequest) {
           this.pendingConnectionRequest.reject(error)
@@ -1604,7 +1419,7 @@ export class Index {
     // Set timeout (5 minutes)
     setTimeout(() => {
       if (this.pendingConnectionRequest) {
-        console.log('[Background] Connection request timed out')
+        logger.debug('[Background] Connection request timed out')
         this.pendingConnectionRequest.reject(
           ethErrors.provider.userRejectedRequest({
             message: 'Connection request timed out. Please try again.'
@@ -1634,60 +1449,60 @@ export class Index {
   const { migrateLegacyConnections } = await import('~services/connectedDApps')
   try {
     await migrateLegacyConnections()
-    console.log('[Background] Legacy connections migration completed')
+    logger.debug('[Background] Legacy connections migration completed')
   } catch (error) {
-    console.warn('[Background] Legacy connections migration failed:', error)
+    logger.warn('[Background] Legacy connections migration failed:', error)
   }
 })()
 
-// Initialize and start auto-lock timer
+// Initialize the provider controller
 const controller = new Index()
 
-// Start auto-lock timer
-startAutoLockTimer()
+// Move any pre-WXT `sync` data into `local` (idempotent).
+migrateSyncToLocal().catch((error) =>
+  logger.error('[Background] Storage migration failed:', error)
+)
 
-console.log('[Background] Provider controller initialized with security features and network health monitoring')
+// Auto-lock runs on browser.alarms so it survives service-worker suspension.
+// Alarms do not persist across browser restarts, so (re)create on boot too.
+ensureAutoLockAlarm()
+browser.alarms.onAlarm.addListener((alarm) => {
+  handleAutoLockAlarm(alarm).catch((error) =>
+    logger.error('[Background] Auto-lock check failed:', error)
+  )
+})
+browser.runtime.onStartup.addListener(() => ensureAutoLockAlarm())
+browser.runtime.onInstalled.addListener(() => ensureAutoLockAlarm())
+
+logger.debug('[Background] Provider controller initialized with security features and network health monitoring')
 
 // Initialize transaction status monitor FIRST (before other services in case any fail)
-console.log('[Background] 🚀 STARTING CRITICAL TRANSACTION MONITORING')
+logger.debug('[Background] 🚀 STARTING CRITICAL TRANSACTION MONITORING')
 try {
-  console.log('[Background] Importing TransactionStatusMonitor...')
+  logger.debug('[Background] Importing TransactionStatusMonitor...')
   // const { TransactionStatusMonitor } = await import("~/services/transactionStatusMonitor")
-  console.log('[Background] ✅ TransactionStatusMonitor imported successfully')
+  logger.debug('[Background] ✅ TransactionStatusMonitor imported successfully')
 
-  console.log('[Background] Getting instance...')
+  logger.debug('[Background] Getting instance...')
   const monitor = TransactionStatusMonitor.getInstance()
-  console.log('[Background] ✅ Got TransactionStatusMonitor instance')
+  logger.debug('[Background] ✅ Got TransactionStatusMonitor instance')
 
-  console.log('[Background] Starting monitoring...')
+  logger.debug('[Background] Starting monitoring...')
   // await monitor.startMonitoring()
   monitor
     .startMonitoring()
-    .then(r => console.log("[Background] Status Monitoring started"))
-    .catch(err => console.log("[Background] Start Status Monitoring failed"))
-  console.log('[Background] ✅ TRANSACTION STATUS MONITOR STARTED SUCCESSFULLY!')
+    .then(r => logger.debug("[Background] Status Monitoring started"))
+    .catch(err => logger.debug("[Background] Start Status Monitoring failed"))
+  logger.debug('[Background] ✅ TRANSACTION STATUS MONITOR STARTED SUCCESSFULLY!')
 
 } catch (error) {
-  console.error('[Background] 🚨 FATAL: Transaction status monitor startup FAILED:', error)
-  console.error('[Background] Error details:', error.message, error.stack)
+  logger.error('[Background] 🚨 FATAL: Transaction status monitor startup FAILED:', error)
+  logger.error('[Background] Error details:', error.message, error.stack)
 }
 
 // Initialize network health monitor (after transaction monitoring to isolate issues)
 networkHealthMonitor.startMonitoring().catch(error => {
-  console.error('[Background] Failed to start network health monitoring:', error)
+  logger.error('[Background] Failed to start network health monitoring:', error)
 })
-
-// Plasmo-compatible Service Worker Keepalive
-// Keeps service worker alive using Plasmo's storage API
-const storage = new Storage({ area: "local" })
-setInterval(async () => {
-  try {
-    await storage.set("plasmo_keepalive", Date.now())
-  } catch (error) {
-    console.warn('[Background] Keepalive storage failed:', error.message)
-  }
-}, 30000) // Every 30 seconds
-
-console.log('[Background] Service worker keepalive initialized')
 
 export default controller

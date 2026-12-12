@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import React from "react"
 import { ArrowRight } from "lucide-react"
 import { Input } from "~components/ui/input"
@@ -31,16 +32,16 @@ export function SendSelectPage() {
       const allAccounts = await getAllAccounts()
       setAccounts(allAccounts)
 
-      console.log("All accounts from send select page:", allAccounts);
+      logger.debug("All accounts from send select page:", allAccounts);
       // Set default from account to first available or active account
       if (allAccounts.length > 0) {
         // Try to find active account first
         const activeAccount = allAccounts.find(acc => acc.lastUsed === Math.max(...allAccounts.map(a => a.lastUsed)))
-        console.log("Active account from send select page:", activeAccount);
+        logger.debug("Active account from send select page:", activeAccount);
         setFromAccountId(activeAccount?.id || allAccounts[0].id)
       }
     } catch (error) {
-      console.error("Error loading accounts:", error)
+      logger.error("Error loading accounts:", error)
     }
   }
 

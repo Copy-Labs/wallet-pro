@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { useState, useEffect } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { WalletHeader } from "~components/wallet/wallet-header"
@@ -58,7 +59,7 @@ export function EditCustomNetworkPage() {
         blockExplorerUrl: networkData.blockExplorerUrl || ''
       })
     } catch (error) {
-      console.error('Failed to load network:', error)
+      logger.error('Failed to load network:', error)
       alert('Failed to load network')
       navigate('/networks/custom')
     } finally {
@@ -167,7 +168,7 @@ export function EditCustomNetworkPage() {
       // Navigate back to custom networks list
       navigate('/networks/custom')
     } catch (error) {
-      console.error('Failed to update custom network:', error)
+      logger.error('Failed to update custom network:', error)
       setValidation(prev => prev ? {
         ...prev,
         errors: { ...prev.errors, general: 'Failed to update network. Please try again.' }
@@ -188,7 +189,7 @@ export function EditCustomNetworkPage() {
         await deleteCustomNetwork(network.id)
         navigate('/networks/custom')
       } catch (error) {
-        console.error('Failed to delete network:', error)
+        logger.error('Failed to delete network:', error)
         alert('Failed to delete network. Please try again.')
       }
     }

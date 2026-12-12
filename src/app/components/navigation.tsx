@@ -1,3 +1,4 @@
+import { logger } from "~utils/logger"
 import { NavLink } from "react-router-dom"
 import {Wallet, Send, Download, ReceiptText, Network, Settings, Coins, ArrowUpDown} from "lucide-react"
 
@@ -7,8 +8,6 @@ import {useNetworkType} from "~store/ui-store";
 import {E_NetworkType} from "~types/network";
 import React from "react";
 import {hasSeedPhrase} from "~services/recovery";
-import {useNetworkType} from "~store/ui-store";
-import {E_NetworkType} from "~types/network";
 
 export function BottomNavigation() {
   const networkType = useNetworkType()
@@ -19,7 +18,7 @@ export function BottomNavigation() {
         const backup = await hasSeedPhrase()
         setHasBackup(backup)
       } catch (error) {
-        console.error("Error checking backup status:", error)
+        logger.error("Error checking backup status:", error)
       }
     }
     checkBackup()
@@ -175,7 +174,7 @@ export function BottomNavigation() {
                     radius={'full'}
                     size={'1'}
                     variant={'ghost'}
-                    onClick={() => window.location.href = '/tabs/backup-seed.html'}
+                    onClick={() => window.location.href = '/backup-seed.html'}
                   >
                     <Text color={'yellow'}>
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 256 256"><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM120,104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm8,88a12,12,0,1,1,12-12A12,12,0,0,1,128,192Z"></path></svg>

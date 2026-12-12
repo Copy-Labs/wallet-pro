@@ -116,7 +116,7 @@ export const SAFE_RPC_METHODS = [
 
 export const MINIMUM_GAS_LIMIT = 21000;
 
-export const SPONSORED_TESTNET_CHAINS_IDS = [
+export const SPONSORED_TESTNET_CHAINS_IDS: number[] = [
   arbitrumSepolia.id,
   baseSepolia.id,
   hyperliquidEvmTestnet.id,

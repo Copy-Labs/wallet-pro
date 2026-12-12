@@ -1,5 +1,7 @@
-import { Storage } from '@plasmohq/storage'
+import { logger } from "~utils/logger"
+import { WalletStorage } from '~utils/storageArea'
 import { useUIStore } from './ui-store'
+import { toPublicAccount } from '~types/account'
 import {
   getSelectedNetwork,
   saveSelectedNetwork,
@@ -19,7 +21,7 @@ import { E_NetworkType } from '~/types/network'
 import { isMainnetAllowed, getDefaultNetworkType } from '~/utils/environment'
 
 // Initialize Plasmo storage instance
-const storage = new Storage()
+const storage = new WalletStorage("local")
 
 // Storage keys (matching existing storage.ts)
 const NETWORK_KEY = 'wallet_network'
@@ -75,13 +77,13 @@ class OptimizedStorageManager {
 
       await storage.set(key, value)
     } catch (error) {
-      console.error(`Critical storage write failed for ${key}:`, error)
+      logger.error(`Critical storage write failed for ${key}:`, error)
       // Retry once for critical data
       setTimeout(async () => {
         try {
           await storage.set(key, value)
         } catch (retryError) {
-          console.error(`Critical storage write retry failed for ${key}:`, retryError)
+          logger.error(`Critical storage write retry failed for ${key}:`, retryError)
         }
       }, 2000)
     }
@@ -102,7 +104,7 @@ class OptimizedStorageManager {
       for (const [key, value] of this.writeQueue) {
         batchPromises.push(
           storage.set(key, value).catch(error => {
-            console.error(`Storage write failed for ${key}:`, error)
+            logger.error(`Storage write failed for ${key}:`, error)
           })
         )
 
@@ -122,7 +124,7 @@ class OptimizedStorageManager {
       }
 
     } catch (error) {
-      console.error('Batch storage write failed:', error)
+      logger.error('Batch storage write failed:', error)
     } finally {
       // Clean up processed writes
       this.writeQueue.clear()
@@ -207,7 +209,7 @@ async function initializeFromStorage() {
     // Use the stored network if available, fallback to preference logic
     const finalChainIdToUse = currentStoredChainId || chainIdToUse
 
-    console.log('[Storage Sync] Initializing UI with network:', finalChainIdToUse)
+    logger.debug('[Storage Sync] Initializing UI with network:', finalChainIdToUse)
 
     if (finalChainIdToUse) {
       const customNetwork = await getCustomNetworkByChainId(finalChainIdToUse)
@@ -226,33 +228,34 @@ async function initializeFromStorage() {
           } : undefined,
         }
         useUIStore.getState().setSelectedNetwork(customNetworkAsChain)
-        console.log('[Storage Sync] Set custom network:', customNetwork.name)
+        logger.debug('[Storage Sync] Set custom network:', customNetwork.name)
       } else {
         // If not a custom network, check predefined chains
         const chain = getChainById(finalChainIdToUse) || defaultChain
         useUIStore.getState().setSelectedNetwork(chain)
-        console.log('[Storage Sync] Set predefined network:', chain.name)
+        logger.debug('[Storage Sync] Set predefined network:', chain.name)
       }
     } else {
       // No chain ID stored, use default
       useUIStore.getState().setSelectedNetwork(defaultChain)
-      console.log('[Storage Sync] Using default network')
+      logger.debug('[Storage Sync] Using default network')
     }
 
-    // Load accounts
+    // Load accounts (public shape only - never expose key material to the UI)
     const accountsData = await getStoredAccounts()
+    const publicAccounts = accountsData.accounts.map(toPublicAccount)
     const activeAccount = accountsData.activeAccountId
-      ? accountsData.accounts.find(acc => acc.id === accountsData.activeAccountId)
+      ? publicAccounts.find(acc => acc.id === accountsData.activeAccountId) ?? null
       : null
     useUIStore.getState().setActiveAccount(activeAccount)
-    useUIStore.getState().setAccountsList(accountsData.accounts)
-    useUIStore.getState().setHasAccounts(accountsData.accounts.length > 0)
+    useUIStore.getState().setAccountsList(publicAccounts)
+    useUIStore.getState().setHasAccounts(publicAccounts.length > 0)
 
     // Load custom networks
     const customNetworks = await getCustomNetworks()
     useUIStore.getState().setCustomNetworks(customNetworks)
   } catch (error) {
-    console.error('Failed to load data from storage:', error)
+    logger.error('Failed to load data from storage:', error)
     // Fallback to defaults
     useUIStore.getState().setSelectedNetwork(defaultChain)
     useUIStore.getState().setNetworkType(E_NetworkType.MAINNET)
@@ -297,7 +300,7 @@ function setupStorageWatchers() {
             }
           }
         }).catch(error => {
-          console.error('Failed to handle network change:', error)
+          logger.error('Failed to handle network change:', error)
         })
       }
     },
@@ -363,7 +366,7 @@ function setupStoreSubscriptions() {
 
           previousNetworkId = selectedNetwork.id
         } catch (error) {
-          console.error('Failed to save network to storage:', error)
+          logger.error('Failed to save network to storage:', error)
         }
       }
     }
@@ -375,7 +378,7 @@ function setupStoreSubscriptions() {
     (networkType) => {
       // Save to storage when network type changes
       saveSelectedNetworkType(networkType).catch((error) => {
-        console.error('Failed to save network type to storage:', error)
+        logger.error('Failed to save network type to storage:', error)
       })
     }
   )
@@ -388,7 +391,7 @@ function setupStoreSubscriptions() {
       try {
         await optimizedStorage.set(CUSTOM_NETWORKS_KEY, customNetworks)
       } catch (error) {
-        console.error('Failed to save custom networks to storage:', error)
+        logger.error('Failed to save custom networks to storage:', error)
       }
     }
   )

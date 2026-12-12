@@ -5,11 +5,11 @@
 
 /**
  * Check if mainnet functionality is allowed
- * Controlled by PLASMO_PUBLIC_ALLOW_MAINNET environment variable
+ * Controlled by WXT_ALLOW_MAINNET environment variable
  */
 export function isMainnetAllowed(): boolean {
   // In Plasmo, public env vars are available at runtime
-  const allowMainnet = process.env.PLASMO_PUBLIC_ALLOW_MAINNET
+  const allowMainnet = import.meta.env.WXT_ALLOW_MAINNET
 
   // Default to false for safety - testnet-first approach
   if (allowMainnet === undefined || allowMainnet === null) {
