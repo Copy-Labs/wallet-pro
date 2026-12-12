@@ -36,6 +36,7 @@ Required environment variables (`WXT_*` are bundled into the client (see `wxt.co
 | `WXT_ALLOW_MAINNET` | Opt in to mainnet networks |
 | `WXT_POSTHOG_KEY`, `WXT_POSTHOG_HOST` | Optional analytics (opt-in) |
 | `WXT_RPC_PROXY_URL` | Optional RPC proxy; keeps the Alchemy key server-side (see `infra/rpc-proxy`) |
+| `WXT_WALLETCONNECT_PROJECT_ID` | Optional WalletConnect (Reown) project id; enables WalletConnect dApps |
 
 Load the dev build in Chrome via `chrome://extensions` → "Load unpacked" → `.output/chrome-mv3` (produced by `pnpm dev:extension`).
 

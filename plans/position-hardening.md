@@ -21,13 +21,13 @@ Two target audiences, one product. This plan turns each position from "direction
 ### P0 - Inspectability and debuggability
 - [x] Approval registry with ids, hashes, TTL (done)
 - [x] **Request/approval audit trail**: provider requests and approval decisions recorded locally (origin, method, outcome, timestamp, reason), capped at 500, shown in Settings -> Logs (`src/services/requestAudit.ts`, 6 tests). Remaining: JSON export.
-- [ ] **AA inspector**: show userOps (sender, calls, paymaster, gas, status) for the active account.
-- [ ] **7702 inspector**: show delegation target, authorization state and when it changes.
+- [x] **AA inspector**: the Account Inspector page shows wallet state (address, balance, nonce, code size, gas sponsorship) and recent smart-account operations (status, value, target, hashes, gas, sponsored/AA badges, errors) via a tested selector (`summarizeOperations`, 4 tests).
+- [x] **7702 inspector**: parses the EIP-7702 designator (`0xef0100 || address`, non-canonical trailing bytes flagged) and shows the delegation target in Settings -> Account Inspector (`src/services/accountInspector.ts`, 6 tests).
 - [ ] **Approval simulation**: before approving, show what the transaction will do (balance changes, calls) where an RPC supports `eth_simulateV1` / `wallet_prepareCalls`.
 - [ ] Clear, structured errors everywhere (code + message + hint), not raw stack traces in the UI.
 
 ### P0 - Compatibility
-- [ ] **WalletConnect v2** support (most real dApps use it).
+- [x] **WalletConnect v2** support: wallet-side WalletKit (`src/services/walletConnect.ts`), pure helpers + 9 tests, pair/sessions/disconnect UI in Connected Apps, and session requests routed through the normal approval pipeline. QR scanning wired via the shared QRCodeScanner. Needs `WXT_WALLETCONNECT_PROJECT_ID` to run; live relay test remains.
 - [ ] A dApp test matrix: injected provider, EIP-6963, WalletConnect, deep links.
 - [ ] Document supported RPC methods and EIPs in `docs/`.
 

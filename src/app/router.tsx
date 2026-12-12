@@ -25,6 +25,7 @@ import { SettingsPrivacyPage } from "./pages/settings/privacy"
 import { SettingsAccountsPage } from "./pages/settings/accounts"
 import { SettingsGasPage } from "./pages/settings/gas"
 import { SettingsLogsPage } from "./pages/settings/logs"
+import { AccountInspectorPage } from "./pages/settings/account-inspector"
 import { SettingsPreferencesPage } from "./pages/settings/preferences"
 import {SettingsThemesPage} from "~app/pages/settings/themes";
 import { ConnectedAppsPage } from "~app/pages/settings/connected-apps";
@@ -67,6 +68,7 @@ export function WalletRouter() {
       <Route path="/settings/privacy" element={<SettingsPrivacyPage />} />
       <Route path="/settings/gas" element={<SettingsGasPage />} />
       <Route path="/settings/logs" element={<SettingsLogsPage />} />
+      <Route path="/settings/inspector" element={<AccountInspectorPage />} />
       <Route path="/settings/preferences" element={<SettingsPreferencesPage />} />
       <Route path="/settings/themes" element={<SettingsThemesPage />} />
       <Route path="/settings/connected-apps" element={<ConnectedAppsPage />} />
