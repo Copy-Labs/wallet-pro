@@ -36,6 +36,33 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+  # The Kernel spike is opt-in and skipped by `pnpm test`; run it explicitly
+  # here so CI reports its result. Non-blocking: it forks a public Sepolia RPC.
+  kernel-spike:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Foundry (anvil)
+        run: |
+          curl -L https://foundry.paradigm.xyz | bash
+          foundryup
+          echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+
+      - name: Kernel v3 spike (anvil fork)
+        run: pnpm test:spike
+
   e2e:
     runs-on: ubuntu-latest
     steps:
