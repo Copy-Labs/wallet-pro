@@ -5,7 +5,7 @@ import {GuardianRecoveryValidator, PackedUserOperation} from "../src/GuardianRec
 import {ECDSAValidator} from "../src/ECDSAValidator.sol";
 
 interface Vm {
-    function warp(uint64) external;
+    function warp(uint256) external;
     function prank(address) external;
     function addr(uint256) external pure returns (address);
     function sign(uint256, bytes32) external pure returns (uint8, bytes32, bytes32);
@@ -43,7 +43,7 @@ contract MockKernel {
 }
 
 contract GuardianRecoveryValidatorTest {
-    Vm internal vm = Vm(0x7109709ECfa91a022AfB308ff80f90e66eb2b5B3);
+    Vm internal vm = Vm(0x7109709ecfa91a022afb308ff80f90e66eb2b5b3);
 
     uint256 internal constant ADMIN_PK = 0xA11CE;
     uint256 internal constant G1_PK = 0xB1;
