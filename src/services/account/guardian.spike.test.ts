@@ -257,12 +257,15 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
 
       const { factory, factoryData } = await account.getFactoryArgs()
       const deployHash = await walletClient.sendTransaction({ to: factory!, data: factoryData })
-      await publicClient.waitForTransactionReceipt({ hash: deployHash })
+      const deployReceipt = await publicClient.waitForTransactionReceipt({ hash: deployHash })
+      expect(deployReceipt.status).toBe("success")
+      expect((await publicClient.getCode({ address: account.address }))?.length).toBeGreaterThan(2)
       const fundHash = await walletClient.sendTransaction({
         to: account.address,
         value: parseEther("2")
       })
-      await publicClient.waitForTransactionReceipt({ hash: fundHash })
+      const fundReceipt = await publicClient.waitForTransactionReceipt({ hash: fundHash })
+      expect(fundReceipt.status).toBe("success")
 
       // ---- Deploy recovery contracts -------------------------------------
       const guardianArtifact = loadArtifact(

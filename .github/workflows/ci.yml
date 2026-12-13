@@ -81,6 +81,9 @@ jobs:
         run: |
           anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 18598 --silent &
           for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18598 >/dev/null 2>&1 && break; sleep 2; done
+          # Warm the fork cache for contracts the spike touches (public RPCs
+          # rate-limit lazy state fetches and can make early calls fail).
+          for addr in 0x0000000071727De22E5E9d8BAf0edAc6f37da032 0x2577507b78c2008Ff367261CB6285d44ba5eF2E9 0xd6CEDDe84be40893d153Be9d467CD6aD37875b28 0x845adb2c711129d4f3966735ed98a9f09fc4ce57; do cast code $addr --rpc-url http://127.0.0.1:18598 >/dev/null 2>&1 || true; done
           SPIKE_RPC_URL=http://127.0.0.1:18598 pnpm test:spike:guardian
 
   e2e:
