@@ -43,7 +43,7 @@ contract MockKernel {
 }
 
 contract GuardianRecoveryValidatorTest {
-    Vm internal vm = Vm(0x7109709ecfa91a022afb308ff80f90e66eb2b5b3);
+    Vm internal vm = Vm(0x7109709EcFa91A022aFB308fF80F90E66Eb2b5B3);
 
     uint256 internal constant ADMIN_PK = 0xA11CE;
     uint256 internal constant G1_PK = 0xB1;
