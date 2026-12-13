@@ -59,6 +59,12 @@ jobs:
         with:
           version: stable
 
+      - name: Guardian contracts build + unit tests
+        working-directory: contracts
+        run: |
+          forge build
+          forge test
+
       - name: Kernel v3 spike (anvil fork)
         run: pnpm test:spike
 
@@ -70,6 +76,12 @@ jobs:
           anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 18599 --silent &
           for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18599 >/dev/null 2>&1 && break; sleep 2; done
           SPIKE_RPC_URL=http://127.0.0.1:18599 pnpm test:spike:passkey
+
+      - name: Guardian recovery spike (anvil fork)
+        run: |
+          anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 18598 --silent &
+          for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18598 >/dev/null 2>&1 && break; sleep 2; done
+          SPIKE_RPC_URL=http://127.0.0.1:18598 pnpm test:spike:guardian
 
   e2e:
     runs-on: ubuntu-latest
