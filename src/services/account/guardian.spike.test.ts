@@ -366,38 +366,62 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
           functionName: "isEnabled",
           args: [account.address, "0x00000000"]
         })
-      // Retry the install batch a few times: on rate-limited fork RPCs the
+      // Retry install/grants a few times: on rate-limited fork RPCs an op
       // execution can fail on transient state-fetch errors while the
       // surrounding transaction still succeeds (EntryPoint catches op
-      // execution failures). Rebuilding reads fresh nonces each attempt and
-      // is safe because we stop as soon as the validator is enabled.
-      let enabled = await readEnabled()
-      for (let attempt = 0; attempt < 3 && !enabled; attempt++) {
-        const freshNonce = await publicClient.readContract({
+      // execution failures). Each attempt reads fresh nonces and stops as
+      // soon as the validator is installed and the selector is granted.
+      const readGranted = () =>
+        publicClient.readContract({
           address: account.address,
-          abi: kernelViewAbi,
-          functionName: "currentNonce"
+          abi: [
+            {
+              type: "function",
+              name: "isAllowedSelector",
+              stateMutability: "view",
+              inputs: [
+                { name: "vId", type: "bytes21" },
+                { name: "selector", type: "bytes4" }
+              ],
+              outputs: [{ name: "", type: "bool" }]
+            }
+          ] as const,
+          functionName: "isAllowedSelector",
+          args: [guardianVId, toFunctionSelector("changeRootValidator(bytes21,address,bytes,bytes)")]
         })
-        const freshInstallCall =
-          freshNonce === installNonce
-            ? installCall
-            : encodeFunctionData({
-                abi: kernelViewAbi,
-                functionName: "installValidations",
-                args: [[guardianVId], [{ nonce: freshNonce, hook: NO_HOOK }], [enableData], ["0x"]]
-              })
-        // Sequential single-call ops (instead of one batch): isolates which
-        // call fails if execution breaks on a constrained fork, and avoids
-        // batch gas-estimation variance.
-        for (const data of [freshInstallCall, ...grantCalls]) {
-          const op: any = await baseOp(
-            await account.encodeCalls([{ to: account.address, data }]),
-            0n
-          )
-          op.signer = (o: any) => account.signUserOperation(o)
-          await submitOp(op)
+      const submitSingle = async (data: Hex) => {
+        const op: any = await baseOp(
+          await account.encodeCalls([{ to: account.address, data }]),
+          0n
+        )
+        op.signer = (o: any) => account.signUserOperation(o)
+        await submitOp(op)
+      }
+      let enabled = await readEnabled()
+      let granted = false
+      for (let attempt = 0; attempt < 3 && !(enabled && granted); attempt++) {
+        if (!enabled) {
+          const freshNonce = await publicClient.readContract({
+            address: account.address,
+            abi: kernelViewAbi,
+            functionName: "currentNonce"
+          })
+          const freshInstallCall =
+            freshNonce === installNonce
+              ? installCall
+              : encodeFunctionData({
+                  abi: kernelViewAbi,
+                  functionName: "installValidations",
+                  args: [[guardianVId], [{ nonce: freshNonce, hook: NO_HOOK }], [enableData], ["0x"]]
+                })
+          await submitSingle(freshInstallCall)
           enabled = await readEnabled()
-          if (data === freshInstallCall) break
+        }
+        if (enabled && !granted) {
+          for (const data of grantCalls) {
+            await submitSingle(data)
+          }
+          granted = await readGranted()
         }
       }
       if (!enabled) {
