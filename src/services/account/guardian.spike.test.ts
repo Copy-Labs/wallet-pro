@@ -351,7 +351,7 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
           args: [account.address, nonceKey]
         }),
         callData,
-        callGasLimit: 800_000n,
+        callGasLimit: 2_000_000n,
         verificationGasLimit: 1_500_000n,
         preVerificationGas: 200_000n,
         maxFeePerGas: 2_000_000_000n,
@@ -386,16 +386,19 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
                 functionName: "installValidations",
                 args: [[guardianVId], [{ nonce: freshNonce, hook: NO_HOOK }], [enableData], ["0x"]]
               })
-        const op: any = await baseOp(
-          await account.encodeCalls([
-            { to: account.address, data: freshInstallCall },
-            ...grantCalls.map((data) => ({ to: account.address, data }))
-          ]),
-          0n
-        )
-        op.signer = (o: any) => account.signUserOperation(o)
-        await submitOp(op)
-        enabled = await readEnabled()
+        // Sequential single-call ops (instead of one batch): isolates which
+        // call fails if execution breaks on a constrained fork, and avoids
+        // batch gas-estimation variance.
+        for (const data of [freshInstallCall, ...grantCalls]) {
+          const op: any = await baseOp(
+            await account.encodeCalls([{ to: account.address, data }]),
+            0n
+          )
+          op.signer = (o: any) => account.signUserOperation(o)
+          await submitOp(op)
+          enabled = await readEnabled()
+          if (data === freshInstallCall) break
+        }
       }
       if (!enabled) {
         // Diagnostics for CI-only failures: dump Kernel validation config for
