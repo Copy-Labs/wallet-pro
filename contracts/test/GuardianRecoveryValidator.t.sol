@@ -211,6 +211,40 @@ contract GuardianRecoveryValidatorTest {
         require(_validate(op, hash) == 1, "mismatched rotation target must fail");
     }
 
+    function testUpdateGuardiansRotatesSet() public {
+        address g4 = vm.addr(0xB4);
+        address[] memory updated = new address[](2);
+        updated[0] = g3;
+        updated[1] = g4;
+        vm.prank(address(kernel));
+        validator.updateGuardians(updated, 1);
+
+        // Removed guardian can no longer propose; new guardian can.
+        bytes32 salt = keccak256("s9");
+        bytes memory badSig = _sign(G1_PK, validator.proposalDigest(address(kernel), newOwner, salt));
+        vm.expectRevert();
+        validator.propose(address(kernel), newOwner, salt, badSig);
+
+        bytes memory goodSig = _sign(0xB4, validator.proposalDigest(address(kernel), newOwner, salt));
+        bytes32 id = validator.propose(address(kernel), newOwner, salt, goodSig);
+        (,,, uint32 approvals, bool paused,,,) = validator.proposals(address(kernel), id);
+        require(approvals == 1 && !paused, "new guardian proposal not recorded");
+
+        // Threshold 1: the single approval is enough after the timelock.
+        vm.warp(block.timestamp + DELAY + 1);
+        bytes32 hash = keccak256("userop-updated");
+        PackedUserOperation memory op = _userOp(_rotationCallData(newOwner), id, 0xB4, hash);
+        require(_validate(op, hash) == 0, "updated-set execution must validate");
+    }
+
+    function testUpdateGuardiansRejectsZeroThreshold() public {
+        address[] memory updated = new address[](1);
+        updated[0] = g1;
+        vm.prank(address(kernel));
+        vm.expectRevert();
+        validator.updateGuardians(updated, 0);
+    }
+
     function testThresholdNotMet() public {
         bytes32 id = _propose(newOwner, keccak256("s8"));
         vm.warp(block.timestamp + DELAY + 1);

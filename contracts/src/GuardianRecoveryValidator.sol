@@ -77,6 +77,7 @@ contract GuardianRecoveryValidator {
     event RecoveryPaused(address indexed account, bytes32 indexed proposalId, address guardian);
     event RecoveryCancelled(address indexed account, bytes32 indexed proposalId, address canceller);
     event RecoveryExecuted(address indexed account, bytes32 indexed proposalId, address newOwner);
+    event GuardiansUpdated(address indexed account, uint256 guardianCount, uint256 threshold);
 
     // ---- EIP-712 ------------------------------------------------------------
     bytes32 internal constant DOMAIN_TYPEHASH =
@@ -245,6 +246,30 @@ contract GuardianRecoveryValidator {
         if (!authorized) revert NotAuthorized();
         proposal.cancelled = true;
         emit RecoveryCancelled(account, proposalId, msg.sender);
+    }
+
+    /// @notice Replace the guardian set + threshold for the calling account.
+    ///         Callable only in the account's own execution context (a
+    ///         UserOp self-call or a call made by the account), since the
+    ///         config is keyed by msg.sender. In-flight proposals keep their
+    ///         recorded approvals; new approvals from removed guardians are
+    ///         rejected by `approve` via the updated set.
+    function updateGuardians(address[] calldata newGuardians, uint256 newThreshold) external {
+        Config storage config = _configs[msg.sender];
+        if (config.admin == address(0)) revert NotInstalled();
+        if (newThreshold == 0 || newThreshold > newGuardians.length) revert InvalidConfig();
+        for (uint256 i = 0; i < config.guardians.length; i++) {
+            delete isGuardian[msg.sender][config.guardians[i]];
+        }
+        delete config.guardians;
+        config.threshold = newThreshold;
+        for (uint256 i = 0; i < newGuardians.length; i++) {
+            address guardian = newGuardians[i];
+            if (guardian == address(0) || isGuardian[msg.sender][guardian]) revert InvalidConfig();
+            isGuardian[msg.sender][guardian] = true;
+            config.guardians.push(guardian);
+        }
+        emit GuardiansUpdated(msg.sender, newGuardians.length, newThreshold);
     }
 
     function _proposalsOrRevert(address account, bytes32 proposalId) internal view returns (Proposal storage) {
