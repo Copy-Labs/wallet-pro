@@ -7,8 +7,8 @@ import {ECDSAValidator} from "../src/ECDSAValidator.sol";
 interface Vm {
     function warp(uint256) external;
     function prank(address) external;
-    function addr(uint256) external pure returns (address);
-    function sign(uint256, bytes32) external pure returns (uint8, bytes32, bytes32);
+    function addr(uint256) external returns (address);
+    function sign(uint256, bytes32) external returns (uint8, bytes32, bytes32);
     function expectRevert() external;
 }
 
@@ -43,7 +43,7 @@ contract MockKernel {
 }
 
 contract GuardianRecoveryValidatorTest {
-    Vm internal vm = Vm(0x7109709EcFa91A022aFB308fF80F90E66Eb2b5B3);
+    Vm internal vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
     uint256 internal constant ADMIN_PK = 0xA11CE;
     uint256 internal constant G1_PK = 0xB1;
@@ -84,7 +84,7 @@ contract GuardianRecoveryValidatorTest {
     }
 
     // ---- helpers ----------------------------------------------------------
-    function _sign(uint256 pk, bytes32 digest) internal view returns (bytes memory) {
+    function _sign(uint256 pk, bytes32 digest) internal returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
         return abi.encodePacked(r, s, v);
     }
@@ -115,7 +115,7 @@ contract GuardianRecoveryValidatorTest {
         );
     }
 
-    function _userOp(bytes memory callData, bytes32 proposalId, uint256 signerPk, bytes32 userOpHash) internal view returns (PackedUserOperation memory) {
+    function _userOp(bytes memory callData, bytes32 proposalId, uint256 signerPk, bytes32 userOpHash) internal returns (PackedUserOperation memory) {
         address signer = vm.addr(signerPk);
         bytes memory sig = _sign(signerPk, userOpHash);
         PackedUserOperation memory op;
@@ -168,9 +168,11 @@ contract GuardianRecoveryValidatorTest {
         PackedUserOperation memory op = _userOp(_rotationCallData(newOwner), id, G1_PK, hash);
         require(_validate(op, hash) == 1, "paused proposal must fail");
 
-        // pause may be used only once
+        // pause may be used only once (compute sig before expectRevert so the
+        // cheatcode call itself does not consume the expectation)
+        bytes memory pauseSig = _sign(G2_PK, validator.pauseDigest(address(kernel), id));
         vm.expectRevert();
-        validator.pause(address(kernel), id, _sign(G2_PK, validator.pauseDigest(address(kernel), id)));
+        validator.pause(address(kernel), id, pauseSig);
     }
 
     function testAdminCancelBlocksExecution() public {
@@ -185,20 +187,17 @@ contract GuardianRecoveryValidatorTest {
 
     function testNonGuardianCannotPropose() public {
         bytes32 salt = keccak256("s5");
+        bytes memory sig = _sign(0xBAD, validator.proposalDigest(address(kernel), newOwner, salt));
         vm.expectRevert();
-        validator.propose(
-            address(kernel),
-            newOwner,
-            salt,
-            _sign(0xBAD, validator.proposalDigest(address(kernel), newOwner, salt))
-        );
+        validator.propose(address(kernel), newOwner, salt, sig);
     }
 
     function testDoubleApproveReverts() public {
         bytes32 id = _propose(newOwner, keccak256("s6"));
         _approve(id, G2_PK);
+        bytes memory sig = _sign(G2_PK, validator.approveDigest(address(kernel), id));
         vm.expectRevert();
-        _approve(id, G2_PK);
+        validator.approve(address(kernel), id, sig);
     }
 
     function testWrongRotationTargetRejected() public {

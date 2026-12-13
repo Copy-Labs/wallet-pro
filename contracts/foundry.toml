@@ -2,6 +2,9 @@
 src = "src"
 out = "out"
 libs = ["lib"]
-solc_version = "0.8.23"
+solc_version = "0.8.26"
 evm_version = "cancun"
 via_ir = true
+# runs=1 keeps the test contract under the 24576-byte deployment limit
+optimizer = true
+optimizer_runs = 1
