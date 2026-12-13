@@ -367,14 +367,41 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
         op.signer = (o: any) => account.signUserOperation(o)
         await submitOp(op)
       }
-      expect(
-        await publicClient.readContract({
-          address: guardianAddress,
-          abi: guardianAbi,
-          functionName: "isEnabled",
-          args: [account.address, "0x00000000"]
-        })
-      ).toBe(true)
+      const enabled = await publicClient.readContract({
+        address: guardianAddress,
+        abi: guardianAbi,
+        functionName: "isEnabled",
+        args: [account.address, "0x00000000"]
+      })
+      if (!enabled) {
+        // Diagnostics for CI-only failures: dump Kernel validation config for
+        // the guardian ValidationId and the validator's stored config.
+        try {
+          const vc = await publicClient.readContract({
+            address: account.address,
+            abi: [
+              {
+                type: "function",
+                name: "validationConfig",
+                stateMutability: "view",
+                inputs: [{ name: "vId", type: "bytes21" }],
+                outputs: [
+                  { name: "nonce", type: "uint32" },
+                  { name: "hook", type: "address" }
+                ]
+              }
+            ] as const,
+            functionName: "validationConfig",
+            args: [guardianVId]
+          })
+          process.stderr.write(
+            `[guardian-diag] validationConfig=${JSON.stringify(vc)} guardianVId=${guardianVId} guardian=${guardianAddress} rotation=${rotationValidatorAddress}\n`
+          )
+        } catch (e) {
+          process.stderr.write(`[guardian-diag] validationConfig read failed ${String(e).slice(0, 200)}\n`)
+        }
+      }
+      expect(enabled).toBe(true)
 
       // ---- Guardian wrappers ------------------------------------------------
       const makeGuardianWrapper = (proposalId: Hex) => ({
