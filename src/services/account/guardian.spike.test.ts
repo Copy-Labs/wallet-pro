@@ -331,6 +331,7 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
         op.signature = await op.signer(op)
         const packed = toPackedUserOperation(op)
         const hash = await walletClient.writeContract({
+          gas: 5_000_000n,
           address: entryPoint.address,
           abi: entryPoint07Abi,
           functionName: "handleOps",
@@ -480,6 +481,7 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
       const tryGuardianOp = async (op: any) => {
         op.signature = await op.signer(op)
         return walletClient.writeContract({
+          gas: 5_000_000n,
           address: entryPoint.address,
           abi: entryPoint07Abi,
           functionName: "handleOps",
