@@ -327,6 +327,7 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
         })
       )
 
+      let lastReceipt: any
       const submitOp = async (op: any) => {
         op.signature = await op.signer(op)
         const packed = toPackedUserOperation(op)
@@ -338,6 +339,7 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
           args: [[packed], walletClient.account.address]
         })
         const receipt = await publicClient.waitForTransactionReceipt({ hash })
+        lastReceipt = receipt
         expect(receipt.status).toBe("success")
       }
       const baseOp = async (callData: Hex, nonceKey: bigint) => ({
@@ -417,8 +419,22 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
             args: [guardianVId]
           })
           process.stderr.write(
-            `[guardian-diag] validationConfig=${JSON.stringify(vc)} guardianVId=${guardianVId} guardian=${guardianAddress} rotation=${rotationValidatorAddress}\n`
+            `[guardian-diag] validationConfig=${JSON.stringify(vc)} guardianVId=${guardianVId} guardian=${guardianAddress} rotation=${rotationValidatorAddress} lastGasUsed=${String(lastReceipt?.gasUsed)} lastStatus=${String(lastReceipt?.status)}\n`
           )
+          try {
+            const logs = await publicClient.getLogs({
+              address: entryPoint.address,
+              fromBlock: lastReceipt.blockNumber,
+              toBlock: lastReceipt.blockNumber
+            })
+            for (const log of logs) {
+              process.stderr.write(
+                `[guardian-diag] log topics=${JSON.stringify(log.topics)} data=${String(log.data).slice(0, 200)}\n`
+              )
+            }
+          } catch (e) {
+            process.stderr.write(`[guardian-diag] getLogs failed ${String(e).slice(0, 200)}\n`)
+          }
         } catch (e) {
           process.stderr.write(`[guardian-diag] validationConfig read failed ${String(e).slice(0, 200)}\n`)
         }
