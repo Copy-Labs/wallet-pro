@@ -695,6 +695,55 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
 
       // Old owner is revoked
       await expect(tryGuardianOp(await buildSudoOp(oldOwner))).rejects.toThrow()
+
+      // Guardian-set rotation by the new owner (account-context call):
+      // replace guardians with a single new guardian (threshold 1).
+      const newGuardian = mnemonicToAccount(MNEMONIC, { addressIndex: 13 })
+      {
+        const wrapper = makeCloneSudoWrapper(newOwner)
+        const acct = await createKernelAccount(publicClient, {
+          plugins: { sudo: wrapper as any },
+          address: account.address,
+          entryPoint,
+          kernelVersion: KERNEL_V3_3
+        })
+        const updateCall = encodeFunctionData({
+          abi: [
+            {
+              type: "function",
+              name: "updateGuardians",
+              stateMutability: "nonpayable",
+              inputs: [
+                { name: "newGuardians", type: "address[]" },
+                { name: "newThreshold", type: "uint256" }
+              ],
+              outputs: []
+            }
+          ] as const,
+          functionName: "updateGuardians",
+          args: [[newGuardian.address], 1n]
+        })
+        const nonceKey = await acct.kernelPluginManager.getNonceKey(account.address)
+        const op: any = await baseOp(
+          await acct.encodeCalls([{ to: guardianAddress, data: updateCall }]),
+          nonceKey
+        )
+        op.signer = (o: any) => acct.signUserOperation(o)
+        await submitOp(op)
+      }
+      // Removed guardian can no longer propose; the new guardian can.
+      const saltAfter = keccak256(toHex("guardian-after-rotation")) as Hex
+      await expect(
+        propose(guardians[0], otherOwner.address, saltAfter)
+      ).rejects.toThrow()
+      const rotatedId = await propose(newGuardian, otherOwner.address, saltAfter)
+      const rotatedProposal: any = await publicClient.readContract({
+        address: guardianAddress,
+        abi: guardianAbi,
+        functionName: "proposals",
+        args: [account.address, rotatedId]
+      })
+      expect(rotatedProposal[3]).toBe(1)
     },
     900_000
   )

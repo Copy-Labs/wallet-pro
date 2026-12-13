@@ -26,9 +26,12 @@ import { afterAll, describe, expect, it } from "vitest"
 import {
   createPublicClient,
   createWalletClient,
+  encodeAbiParameters,
+  encodeFunctionData,
   getAddress,
   http,
   isAddress,
+  parseAbiParameters,
   parseEther,
   type Hex
 } from "viem"
@@ -346,6 +349,65 @@ describe.skipIf(process.env.KERNEL_SPIKE !== "1" || (!EXTERNAL_RPC && !hasAnvil(
           abi: entryPoint07Abi,
           functionName: "handleOps",
           args: [[toPackedUserOperation(disallowed as any)], walletClient.account.address]
+        })
+      ).rejects.toThrow()
+
+      // Revocation: the sudo owner uninstalls the permission validation.
+      // After this, session-signed ops must fail at validation.
+      const permissionVId = `0x02${permissionValidator.getIdentifier().slice(2)}${"00".repeat(16)}` as Hex
+      const uninstallData = encodeAbiParameters(parseAbiParameters("bytes[]"), [["0x", "0x"]])
+      const uninstallCall = encodeFunctionData({
+        abi: [
+          {
+            type: "function",
+            name: "uninstallValidation",
+            stateMutability: "payable",
+            inputs: [
+              { name: "vId", type: "bytes21" },
+              { name: "deinitData", type: "bytes" },
+              { name: "hookDeinitData", type: "bytes" }
+            ],
+            outputs: []
+          }
+        ] as const,
+        functionName: "uninstallValidation",
+        args: [permissionVId, uninstallData, "0x"]
+      })
+      {
+        const revokeOp = {
+          sender: account.address,
+          nonce: await publicClient.readContract({
+            address: entryPoint.address,
+            abi: entryPoint07Abi,
+            functionName: "getNonce",
+            args: [account.address, 0n]
+          }),
+          callData: await account.encodeCalls([{ to: account.address, data: uninstallCall }]),
+          callGasLimit: 800_000n,
+          verificationGasLimit: 1_500_000n,
+          preVerificationGas: 200_000n,
+          maxFeePerGas: 2_000_000_000n,
+          maxPriorityFeePerGas: 1_000_000_000n,
+          signature: "0x" as Hex
+        }
+        revokeOp.signature = await account.signUserOperation(revokeOp as any)
+        const revokeHash = await walletClient.writeContract({
+          address: entryPoint.address,
+          abi: entryPoint07Abi,
+          functionName: "handleOps",
+          args: [[toPackedUserOperation(revokeOp as any)], walletClient.account.address]
+        })
+        expect(
+          (await publicClient.waitForTransactionReceipt({ hash: revokeHash })).status
+        ).toBe("success")
+      }
+      const afterRevoke = await buildSessionOp(recipient)
+      await expect(
+        walletClient.writeContract({
+          address: entryPoint.address,
+          abi: entryPoint07Abi,
+          functionName: "handleOps",
+          args: [[toPackedUserOperation(afterRevoke as any)], walletClient.account.address]
         })
       ).rejects.toThrow()
 
