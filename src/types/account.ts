@@ -10,7 +10,12 @@ export interface WalletAccount {
   address: Address
   createdAt: number
   lastUsed: number
-  accountType?: 'smart' | 'imported'
+  accountType?: 'smart' | 'imported' | 'kernel'
+  /** Kernel accounts only: EOA owner (sudo signer) address. The vault key
+   *  for `id` is the owner's key; `address` is the Kernel account. */
+  kernelOwnerAddress?: Address
+  /** Kernel accounts only: chain the Kernel account is bound to. */
+  kernelChainId?: number
 }
 
 /** AES-GCM payload produced by the key vault. */

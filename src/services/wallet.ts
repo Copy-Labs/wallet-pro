@@ -49,15 +49,17 @@ import {
   zora as akZora,
   zoraSepolia as akZoraSepolia,
 } from "@account-kit/infra"
+import { createPublicClient, http } from "viem"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import type { Chain, Address, Hex } from "viem"
 import { toPublicAccount, type StoredWalletAccount, type WalletAccount } from "~/types/account"
-import { getStoredAccounts, saveAccounts, setActiveAccountId } from "~/utils/storage"
-import {ALCHEMY_API_KEY, RPC_PROXY_URL, getAlchemyRpcUrl} from "~/config/alchemy"
+import { getSelectedNetwork, getStoredAccounts, saveAccounts, setActiveAccountId } from "~/utils/storage"
+import {ALCHEMY_API_KEY, RPC_PROXY_URL, getAlchemyRpcUrl, getRpcUrlWithCustomSupport} from "~/config/alchemy"
 import { getGasManagerConfig, isGasSponsorshipEnabled } from "~/config/gasManager"
 import { encryptPrivateKey, getDecryptedPrivateKey } from "./keyVault"
 import { isWalletInitialized, isWalletLocked } from "./security"
-import { getChainById } from "~/config/chains"
+import { defaultChain, getChainById } from "~/config/chains"
+import { ZeroDevKernelAdapter } from "~/services/account/zeroDevKernelAdapter"
 
 // Map viem chain IDs to Account Kit chains (only chains available in @account-kit/infra)
 const ACCOUNT_KIT_CHAIN_MAP: Record<number, any> = {
@@ -262,6 +264,69 @@ export async function createSmartAccount(
   } catch (error) {
     logger.error("Error creating EIP-7702 account:", error)
     throw new Error(`Failed to create smart account: ${error.message}`)
+  }
+}
+
+/**
+ * Create a ZeroDev Kernel v3 smart account.
+ *
+ * Generates (or accepts) an owner EOA key, predicts the counterfactual
+ * Kernel address for the currently selected chain, and stores the record
+ * with the Kernel address as the public address. The vault key for the
+ * account id is the *owner* key; `kernelOwnerAddress` records the owner
+ * EOA whose balance funds UserOperations until a bundler is wired. No
+ * deployment transaction is sent at creation time (lazy deploy on first
+ * use via the adapter).
+ */
+export async function createKernelAccount(
+  name: string,
+  privateKeyHex?: string
+): Promise<WalletAccount> {
+  try {
+    if (!ALCHEMY_API_KEY && !RPC_PROXY_URL) {
+      throw new Error("RPC not configured. Please set WXT_ALCHEMY_API_KEY or WXT_RPC_PROXY_URL in your environment.")
+    }
+
+    const privateKey = (privateKeyHex ?? generatePrivateKey()) as Hex
+    const owner = privateKeyToAccount(privateKey)
+
+    const chainId = await getSelectedNetwork()
+    const chain = (chainId ? getChainById(chainId) : null) || defaultChain
+
+    const rpcUrl = getRpcUrlWithCustomSupport(chain)
+    const predictionAdapter = new ZeroDevKernelAdapter({
+      accountAddress: owner.address,
+      ownerAddress: owner.address,
+      chainId: chain.id,
+      getSigner: async () => owner as never,
+      makePublicClient: ((c: Chain) =>
+        createPublicClient({ chain: c, transport: http(rpcUrl) })) as never
+    })
+    const kernelAddress = await predictionAdapter.predictAddress(chain, { admins: [] })
+
+    const account: StoredWalletAccount = {
+      id: `account_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      name,
+      address: kernelAddress,
+      accountType: "kernel",
+      kernelOwnerAddress: owner.address,
+      kernelChainId: chain.id,
+      encryptedPrivateKey: await encryptPrivateKey(privateKey),
+      createdAt: Date.now(),
+      lastUsed: Date.now()
+    }
+
+    const stored = await getStoredAccounts()
+    stored.accounts.push(account)
+    if (stored.accounts.length === 1) {
+      stored.activeAccountId = account.id
+    }
+    await saveAccounts(stored)
+
+    return toPublicAccount(account)
+  } catch (error) {
+    logger.error("Error creating Kernel account:", error)
+    throw new Error(`Failed to create Kernel account: ${error.message}`)
   }
 }
 

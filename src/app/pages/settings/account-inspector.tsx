@@ -108,6 +108,14 @@ export function AccountInspectorPage() {
                     <Copy className="w-3 h-3" />
                   </Button>
                 </Row>
+                {account.kernelOwnerAddress && (
+                  <Row label="Kernel owner">
+                    <Code size="1">{account.kernelOwnerAddress.slice(0, 10)}…{account.kernelOwnerAddress.slice(-6)}</Code>
+                    <Button variant="ghost" size="1" onClick={() => copy(account.kernelOwnerAddress!)}>
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </Row>
+                )}
                 <Row label="Network">
                   <Text size="2">{chain.name}</Text>
                   <Badge variant="soft" color="gray">{chain.id}</Badge>
