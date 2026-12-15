@@ -850,7 +850,7 @@ export class ZeroDevKernelAdapter implements AccountAdapter {
       sender: this.deps.accountAddress,
       nonce,
       callData,
-      callGasLimit: gas?.callGasLimit ?? 500_000n,
+      callGasLimit: gas?.callGasLimit ?? 2_000_000n,
       verificationGasLimit: gas?.verificationGasLimit ?? 1_500_000n,
       preVerificationGas: gas?.preVerificationGas ?? 200_000n,
       maxFeePerGas: gas?.maxFeePerGas ?? 2_000_000_000n,

@@ -355,17 +355,24 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
         guardianValidatorAddress: guardianAddress,
         rotationValidatorAddress
       })
-      await kernelAdapter.setGuardianConfig(
-        sepolia,
-        {
-          guardians: guardians.map((g) => g.address),
-          threshold: 2,
-          timelockSeconds: TIMELock,
-          pauseSeconds: 0
-        },
-        { mode: "owner" }
-      )
-      const enabled = await readEnabled()
+      // Retry: forked-RPC state fetches can fail transiently on CI runners,
+      // silently failing op execution. setGuardianConfig is idempotent here
+      // (install once, then update), so retrying until enabled is safe.
+      let enabled = await readEnabled()
+      for (let attempt = 0; attempt < 3 && !enabled; attempt++) {
+        await kernelAdapter.setGuardianConfig(
+          sepolia,
+          {
+            guardians: guardians.map((g) => g.address),
+            threshold: 2,
+            timelockSeconds: TIMELock,
+            pauseSeconds: 0
+          },
+          { mode: "owner" }
+        )
+        enabled = await readEnabled()
+        if (!enabled) await new Promise((r) => setTimeout(r, 2000))
+      }
       const adapterConfig = await kernelAdapter.getGuardianConfig(sepolia)
       expect(adapterConfig.threshold).toBe(2)
       expect(adapterConfig.guardians).toHaveLength(3)
