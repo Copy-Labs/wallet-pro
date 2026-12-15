@@ -469,7 +469,10 @@ export class ZeroDevKernelAdapter implements AccountAdapter {
     const cached = this.submitted.get(userOpHash)
     const client = this.publicClient(chain) as any
     if (cached) {
-      const receipt = await client.getTransactionReceipt({ hash: cached.txHash })
+      // Poll via waitForTransactionReceipt: a just-submitted tx may not be
+      // mined yet when queried (notably on forked chains under load).
+      const waitFn = client.waitForTransactionReceipt ?? client.getTransactionReceipt
+      const receipt = await waitFn.call(client, { hash: cached.txHash })
       return {
         userOpHash,
         success: receipt.status === "success",
