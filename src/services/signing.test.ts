@@ -27,6 +27,28 @@ vi.mock("./keyVault", () => ({
   getDecryptedPrivateKey: async () => state.privateKey
 }))
 
+vi.mock("~utils/storageArea", () => ({
+  WalletStorage: class {
+    async get() {
+      return undefined
+    }
+    async set() {}
+    async remove() {}
+  }
+}))
+
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    storage: {
+      local: {
+        get: async () => ({}),
+        set: async () => {},
+        remove: async () => {}
+      }
+    }
+  }
+}))
+
 vi.mock("~/utils/storage", () => ({
   getSelectedNetwork: async () => state.chainId
 }))

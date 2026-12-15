@@ -159,6 +159,7 @@ export type AccountAdapterErrorCode =
   | "invalid-passkey"
   | "invalid-approval"
   | "chain-mismatch"
+  | "invalid-config"
   | "bundler-error"
   | "unknown"
 

@@ -45,6 +45,7 @@ import { sepolia } from "viem/chains"
 import { createKernelAccount } from "@zerodev/sdk"
 import { getEntryPoint, KERNEL_V3_3 } from "@zerodev/sdk/constants"
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator"
+import { ZeroDevKernelAdapter } from "./zeroDevKernelAdapter"
 
 const RPC = process.env.SPIKE_RPC_URL ?? ""
 const MNEMONIC = "test test test test test test test test test test test junk"
@@ -305,28 +306,6 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
         parseAbiParameters("address admin,address rotationValidator,uint64 delay,uint256 threshold,address[] guardians"),
         [oldOwner.address, rotationValidatorAddress, BigInt(TIMELock), 2n, guardians.map((g) => g.address)]
       )
-      const installNonce = await publicClient.readContract({
-        address: account.address,
-        abi: kernelViewAbi,
-        functionName: "currentNonce"
-      })
-      const installCall = encodeFunctionData({
-        abi: kernelViewAbi,
-        functionName: "installValidations",
-        args: [[guardianVId], [{ nonce: installNonce, hook: NO_HOOK }], [enableData], ["0x"]]
-      })
-      const grantCalls = [
-        toFunctionSelector("executeUserOp((address,uint256,bytes,bytes,bytes,uint256,bytes,bytes,bytes),bytes32)"),
-        toFunctionSelector("execute(bytes32,bytes)"),
-        toFunctionSelector("changeRootValidator(bytes21,address,bytes,bytes)")
-      ].map((selector) =>
-        encodeFunctionData({
-          abi: kernelViewAbi,
-          functionName: "grantAccess",
-          args: [guardianVId, selector, true]
-        })
-      )
-
       let lastReceipt: any
       const submitOp = async (op: any) => {
         op.signature = await op.signer(op)
@@ -366,64 +345,31 @@ describe.skipIf(process.env.GUARDIAN_SPIKE !== "1" || !RPC)("guardian recovery s
           functionName: "isEnabled",
           args: [account.address, "0x00000000"]
         })
-      // Retry install/grants a few times: on rate-limited fork RPCs an op
-      // execution can fail on transient state-fetch errors while the
-      // surrounding transaction still succeeds (EntryPoint catches op
-      // execution failures). Each attempt reads fresh nonces and stops as
-      // soon as the validator is installed and the selector is granted.
-      const readGranted = () =>
-        publicClient.readContract({
-          address: account.address,
-          abi: [
-            {
-              type: "function",
-              name: "isAllowedSelector",
-              stateMutability: "view",
-              inputs: [
-                { name: "vId", type: "bytes21" },
-                { name: "selector", type: "bytes4" }
-              ],
-              outputs: [{ name: "", type: "bool" }]
-            }
-          ] as const,
-          functionName: "isAllowedSelector",
-          args: [guardianVId, toFunctionSelector("changeRootValidator(bytes21,address,bytes,bytes)")]
-        })
-      const submitSingle = async (data: Hex) => {
-        const op: any = await baseOp(
-          await account.encodeCalls([{ to: account.address, data }]),
-          0n
-        )
-        op.signer = (o: any) => account.signUserOperation(o)
-        await submitOp(op)
-      }
-      let enabled = await readEnabled()
-      let granted = false
-      for (let attempt = 0; attempt < 3 && !(enabled && granted); attempt++) {
-        if (!enabled) {
-          const freshNonce = await publicClient.readContract({
-            address: account.address,
-            abi: kernelViewAbi,
-            functionName: "currentNonce"
-          })
-          const freshInstallCall =
-            freshNonce === installNonce
-              ? installCall
-              : encodeFunctionData({
-                  abi: kernelViewAbi,
-                  functionName: "installValidations",
-                  args: [[guardianVId], [{ nonce: freshNonce, hook: NO_HOOK }], [enableData], ["0x"]]
-                })
-          await submitSingle(freshInstallCall)
-          enabled = await readEnabled()
-        }
-        if (enabled && !granted) {
-          for (const data of grantCalls) {
-            await submitSingle(data)
-          }
-          granted = await readGranted()
-        }
-      }
+      const kernelAdapter = new ZeroDevKernelAdapter({
+        accountAddress: account.address,
+        ownerAddress: oldOwner.address,
+        chainId: sepolia.id,
+        getSigner: async () => oldOwner as never,
+        makePublicClient: () => publicClient,
+        getFunderWalletClient: () => walletClient,
+        guardianValidatorAddress: guardianAddress,
+        rotationValidatorAddress
+      })
+      await kernelAdapter.setGuardianConfig(
+        sepolia,
+        {
+          guardians: guardians.map((g) => g.address),
+          threshold: 2,
+          timelockSeconds: TIMELock,
+          pauseSeconds: 0
+        },
+        { mode: "owner" }
+      )
+      const enabled = await readEnabled()
+      const adapterConfig = await kernelAdapter.getGuardianConfig(sepolia)
+      expect(adapterConfig.threshold).toBe(2)
+      expect(adapterConfig.guardians).toHaveLength(3)
+      expect(adapterConfig.timelockSeconds).toBe(TIMELock)
       if (!enabled) {
         // Diagnostics for CI-only failures: dump Kernel validation config for
         // the guardian ValidationId and the validator's stored config.

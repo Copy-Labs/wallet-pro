@@ -11,6 +11,7 @@ import { encryptWithPassword, decryptWithPassword } from './encryption'
 import { encryptString, decryptString } from './keyVault'
 import type { EncryptedKey, WalletAccount } from '~/types/account'
 import { logger } from '~utils/logger'
+import '~utils/bufferPolyfill'
 
 // Storage keys
 const STORAGE_KEYS = {
@@ -60,7 +61,7 @@ export function derivePrivateKeyFromSeed(mnemonic: string, index: number = 0): s
   }
 
   // Convert to hex string
-  return '0x' + Buffer.from(derivedKey.privateKey).toString('hex')
+  return '0x' + Array.from(derivedKey.privateKey).map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 /**

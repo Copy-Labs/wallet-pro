@@ -1,4 +1,5 @@
 import { logger } from "~utils/logger"
+import "~utils/bufferPolyfill"
 import { LocalAccountSigner } from "@aa-sdk/core";
 import { createSmartWalletClient } from "@account-kit/wallet-client"
 import {
@@ -586,7 +587,7 @@ export async function importAccountsFromSeedPhrase(
         throw new Error(`Failed to derive private key for account ${i}`)
       }
 
-      const privateKeyHex = `0x${Buffer.from(derivedKey.privateKey).toString('hex')}`
+      const privateKeyHex = `0x${Array.from(derivedKey.privateKey).map((b) => b.toString(16).padStart(2, '0')).join('')}`
       const account = privateKeyToAccount(privateKeyHex as Hex)
 
       const walletAccount: StoredWalletAccount = {

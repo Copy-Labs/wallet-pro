@@ -17,6 +17,7 @@ import {
   guardianDomain,
   type GuardianState
 } from "~services/guardianRecovery"
+import { buildKernelAdapter, isKernelAccount } from "~services/kernelAccount"
 import { sendTransaction as sendTransactionService, signTypedData as signTypedDataService } from "~services/signing"
 import { useActiveAccount, useSelectedNetwork } from "~store/ui-store"
 import { logger } from "~utils/logger"
@@ -55,6 +56,9 @@ export function GuardianCard() {
   const [prepared, setPrepared] = useState<{ salt: Hex; typed: string } | null>(null)
   const [actionProposalId, setActionProposalId] = useState("")
   const [actionSig, setActionSig] = useState("")
+  const [guardiansInput, setGuardiansInput] = useState("")
+  const [thresholdInput, setThresholdInput] = useState("2")
+  const [timelockHoursInput, setTimelockHoursInput] = useState("48")
 
   const load = useCallback(async () => {
     if (!validatorAddress || !account?.address) return
@@ -119,6 +123,49 @@ export function GuardianCard() {
       ...buildProposeTypedData(account.address as Hex, newOwner.trim() as Hex, salt)
     }
     setPrepared({ salt, typed: JSON.stringify(typed, null, 2) })
+  }
+
+  const submitGuardianConfig = async () => {
+    if (!account || !isKernelAccount(account)) return
+    const guardians = guardiansInput
+      .split(/[\s,]+/)
+      .map((a) => a.trim())
+      .filter(Boolean)
+    if (guardians.length === 0 || guardians.some((g) => !ADDRESS_RE.test(g))) {
+      toast.error("Enter guardian addresses (0x..., comma or newline separated)")
+      return
+    }
+    const threshold = Number(thresholdInput)
+    const hours = Number(timelockHoursInput)
+    if (!Number.isInteger(threshold) || threshold < 1 || threshold > guardians.length) {
+      toast.error("Threshold must be between 1 and the number of guardians")
+      return
+    }
+    if (!Number.isFinite(hours) || hours <= 0) {
+      toast.error("Timelock must be a positive number of hours")
+      return
+    }
+    setBusy(true)
+    try {
+      const adapter = buildKernelAdapter(account, chain)
+      await adapter.setGuardianConfig(
+        chain,
+        {
+          guardians: guardians as Hex[],
+          threshold,
+          timelockSeconds: Math.floor(hours * 3600),
+          pauseSeconds: 0
+        },
+        { mode: "owner" }
+      )
+      toast.success(state?.installed ? "Guardians updated" : "Guardian recovery installed")
+      await load()
+    } catch (error: any) {
+      logger.error("Guardian config update failed:", error)
+      toast.error(error?.message ?? "Guardian config update failed")
+    } finally {
+      setBusy(false)
+    }
   }
 
   const submitProposal = () => {
@@ -203,11 +250,46 @@ export function GuardianCard() {
       </Flex>
 
       {!state?.installed ? (
-        <Text size="2" color="gray">
-          Recovery is not installed for this account on {chain.name}. Installation
-          runs through the Kernel account flow (spike-proven); guardian
-          management appears here once installed.
-        </Text>
+        isKernelAccount(account) ? (
+          <Flex direction="column" gap="2">
+            <Text size="2" color="gray">
+              Recovery is not installed for this account on {chain.name} yet.
+              Install it with a sudo UserOp (≥ approval in the normal send
+              flow is not required — this submits directly after your
+              confirmation here):
+            </Text>
+            <TextField.Root
+              placeholder="Guardian addresses (comma separated)"
+              value={guardiansInput}
+              onChange={(e) => setGuardiansInput(e.target.value)}
+            />
+            <Flex gap="2">
+              <TextField.Root
+                placeholder="Threshold"
+                value={thresholdInput}
+                onChange={(e) => setThresholdInput(e.target.value)}
+                style={{ width: 120 }}
+              />
+              <TextField.Root
+                placeholder="Timelock (hours)"
+                value={timelockHoursInput}
+                onChange={(e) => setTimelockHoursInput(e.target.value)}
+                style={{ width: 160 }}
+              />
+            </Flex>
+            <Flex>
+              <Button disabled={busy} onClick={() => void submitGuardianConfig()}>
+                {busy ? "Submitting…" : "Install guardian recovery"}
+              </Button>
+            </Flex>
+          </Flex>
+        ) : (
+          <Text size="2" color="gray">
+            Recovery is not installed for this account on {chain.name}. Installation
+            runs through the Kernel account flow (spike-proven); switch to a
+            Kernel account to install it.
+          </Text>
+        )
       ) : (
         <Flex direction="column" gap="3">
           <Flex direction="column" gap="1">
@@ -226,6 +308,36 @@ export function GuardianCard() {
               </Text>
             ))}
           </Flex>
+
+          {isKernelAccount(account) && (
+            <Flex direction="column" gap="2">
+              <Text weight="bold" size="2">Update guardian set</Text>
+              <TextField.Root
+                placeholder="Guardian addresses (comma separated)"
+                value={guardiansInput}
+                onChange={(e) => setGuardiansInput(e.target.value)}
+              />
+              <Flex gap="2">
+                <TextField.Root
+                  placeholder="Threshold"
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(e.target.value)}
+                  style={{ width: 120 }}
+                />
+                <TextField.Root
+                  placeholder="Timelock (hours)"
+                  value={timelockHoursInput}
+                  onChange={(e) => setTimelockHoursInput(e.target.value)}
+                  style={{ width: 160 }}
+                />
+              </Flex>
+              <Flex>
+                <Button variant="soft" size="1" disabled={busy} onClick={() => void submitGuardianConfig()}>
+                  Update guardians
+                </Button>
+              </Flex>
+            </Flex>
+          )}
 
           {state.proposals.length > 0 && (
             <Flex direction="column" gap="2">

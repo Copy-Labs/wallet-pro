@@ -181,10 +181,12 @@ describe("ZeroDevKernelAdapter", () => {
     ])
   })
 
-  it("throws typed unsupported for management methods in step 1", async () => {
+  it("throws typed errors for unimplemented management methods", async () => {
     const { adapter } = makeAdapter()
+    await expect(
+      adapter.addPasskey(sepolia, "cred", { mode: "owner" })
+    ).rejects.toMatchObject({ code: "invalid-passkey" })
     const attempts: Array<() => Promise<unknown>> = [
-      () => adapter.addPasskey(sepolia, "cred", { mode: "owner" }),
       () => adapter.removeValidator(sepolia, "0x00", { mode: "owner" }),
       () => adapter.getSessionKeys(sepolia),
       () => adapter.addSessionKey(sepolia, OWNER.address, {} as never, { mode: "owner" }),
@@ -196,5 +198,154 @@ describe("ZeroDevKernelAdapter", () => {
       await expect(attempt()).rejects.toBeInstanceOf(AccountAdapterError)
       await expect(attempt()).rejects.toMatchObject({ code: "unsupported" })
     }
+  })
+})
+
+
+describe("ZeroDevKernelAdapter management flows", () => {
+  const GUARDIAN = "0x0563bafed691d729fa2b89b845a152f86626f805" as const
+  const ROTATION = "0xac644e39983ff86ea7bdcd9725de7626556a0f75" as const
+  const G1 = "0x1111111111111111111111111111111111111111" as const
+  const G2 = "0x2222222222222222222222222222222222222222" as const
+
+  function echoAccount() {
+    return fakeKernelAccount({
+      encodeCalls: vi.fn(async (calls: Array<{ data: string }>) => calls[0].data),
+      kernelPluginManager: {
+        getAction: () => ({ address: "0x0000000000000000000000000000000000000000", selector: "0x00000000" }),
+        getValidityData: () => ({ validAfter: 0, validUntil: 0 }),
+        getPluginSerializationParams: () => ({ policies: [], permissionId: "0x12345678" }),
+        getPluginEnableSignature: async () => "0xenable"
+      },
+      generateInitCode: async () => "0xinitcode"
+    })
+  }
+
+  it("installs guardian recovery via sequential sudo ops", async () => {
+    const fakeAccount = echoAccount()
+    const { adapter, funder } = makeAdapter({
+      fakeAccount,
+      fakeClient: {
+        readContract: async (args: any) => {
+          if (args.functionName === "isEnabled") return false
+          if (args.functionName === "currentNonce") return 1
+          if (args.functionName === "getNonce") return 0n
+          return 0n
+        }
+      }
+    } as never)
+    const managed = new ZeroDevKernelAdapter({
+      ...(adapter as any).deps,
+      guardianValidatorAddress: GUARDIAN,
+      rotationValidatorAddress: ROTATION
+    })
+    await managed.setGuardianConfig(
+      sepolia,
+      { guardians: [G1, G2], threshold: 2, timelockSeconds: 172800, pauseSeconds: 0 },
+      { mode: "owner" }
+    )
+    // install + 3 grants, submitted sequentially
+    expect(funder.writeContract).toHaveBeenCalledTimes(4)
+  })
+
+  it("updates guardians via a single op when already installed", async () => {
+    const fakeAccount = echoAccount()
+    const { adapter, funder } = makeAdapter({
+      fakeAccount,
+      fakeClient: {
+        readContract: async (args: any) => {
+          if (args.functionName === "isEnabled") return true
+          if (args.functionName === "getNonce") return 0n
+          return 0n
+        }
+      }
+    } as never)
+    const managed = new ZeroDevKernelAdapter({
+      ...(adapter as any).deps,
+      guardianValidatorAddress: GUARDIAN,
+      rotationValidatorAddress: ROTATION
+    })
+    await managed.setGuardianConfig(
+      sepolia,
+      { guardians: [G1], threshold: 1, timelockSeconds: 172800, pauseSeconds: 0 },
+      { mode: "owner" }
+    )
+    expect(funder.writeContract).toHaveBeenCalledTimes(1)
+  })
+
+  it("rejects invalid guardian configs", async () => {
+    const { adapter } = makeAdapter()
+    const managed = new ZeroDevKernelAdapter({
+      ...(adapter as any).deps,
+      guardianValidatorAddress: GUARDIAN,
+      rotationValidatorAddress: ROTATION
+    })
+    await expect(
+      managed.setGuardianConfig(
+        sepolia,
+        { guardians: [G1, G1], threshold: 2, timelockSeconds: 172800, pauseSeconds: 0 },
+        { mode: "owner" }
+      )
+    ).rejects.toMatchObject({ code: "invalid-config" })
+  })
+
+  it("registers and revokes external session keys", async () => {
+    const records: any[] = []
+    const fakeAccount = echoAccount()
+    const { adapter } = makeAdapter({ fakeAccount } as never)
+    const managed = new ZeroDevKernelAdapter({
+      ...(adapter as any).deps,
+      sessionStore: {
+        save: async (r: any) => {
+          records.push(r)
+        },
+        list: async () => [...records],
+        update: async (_a: any, id: string, patch: any) => {
+          const i = records.findIndex((r) => r.id === id)
+          if (i >= 0) records[i] = { ...records[i], ...patch }
+        }
+      }
+    })
+    const signer = "0x3333333333333333333333333333333333333333" as const
+    const info = await managed.addSessionKey(
+      sepolia,
+      signer,
+      {
+        validAfter: 0,
+        validUntil: 0,
+        spendingLimit: 1n,
+        spendingLimitPeriodSeconds: 0,
+        allowedTargets: [G1],
+        allowedSelectors: [],
+        allowedChainIds: [sepolia.id]
+      },
+      { mode: "owner" }
+    )
+    expect(info.signer).toBe(signer)
+    expect(info.id).toMatch(/^0x[0-9a-f]{8}$/i)
+    expect(records[0]?.serialized).toBeTypeOf("string")
+
+    await managed.revokeSessionKey(sepolia, info.id, { mode: "owner" })
+    expect(records[0]?.revokedAt).toBeTypeOf("number")
+    const listed = await managed.getSessionKeys(sepolia)
+    expect(listed[0]?.revokedAt).toBeTypeOf("number")
+  })
+
+  it("rotates root to the registered passkey", async () => {
+    const fakeAccount = echoAccount()
+    const { adapter } = makeAdapter({ fakeAccount } as never)
+    const managed = new ZeroDevKernelAdapter({
+      ...(adapter as any).deps,
+      getRegisteredPasskey: async () => ({
+        authenticatorId: "cred-1",
+        authenticatorIdHash: `0x${"00".repeat(32)}`,
+        rpID: "localhost",
+        pubX: 1n,
+        pubY: 2n
+      })
+    })
+    const info = await managed.addPasskey(sepolia, "cred-1", { mode: "owner" })
+    expect(info.kind).toBe("passkey")
+    expect(info.id).toMatch(/^0x01[0-9a-f]{40}$/i)
   })
 })

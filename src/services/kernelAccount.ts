@@ -19,10 +19,20 @@ import {
 import { privateKeyToAccount } from "viem/accounts"
 
 import { getRpcUrlWithCustomSupport } from "~/config/alchemy"
+import {
+  getGuardianValidatorAddress,
+  getRotationValidatorAddress
+} from "~services/guardianRecovery"
 import { getDecryptedPrivateKey } from "~services/keyVault"
+import { loadRegisteredPasskey } from "~services/passkeyRegistration"
 import type { WalletAccount } from "~/types/account"
+import { WalletStorage } from "~utils/storageArea"
 
-import { ZeroDevKernelAdapter } from "./account/zeroDevKernelAdapter"
+import {
+  ZeroDevKernelAdapter,
+  type SessionStore,
+  type StoredSessionRecord
+} from "./account/zeroDevKernelAdapter"
 
 export function isKernelAccount(
   account: Pick<WalletAccount, "accountType" | "kernelOwnerAddress"> | null | undefined
@@ -47,6 +57,10 @@ export function buildKernelAdapter(account: WalletAccount, chain: Chain): ZeroDe
     accountAddress: account.address,
     ownerAddress,
     chainId: chain.id,
+    guardianValidatorAddress: getGuardianValidatorAddress() ?? undefined,
+    rotationValidatorAddress: getRotationValidatorAddress() ?? undefined,
+    sessionStore: kernelSessionStore(account.address),
+    getRegisteredPasskey: loadRegisteredPasskey,
     getSigner,
     makePublicClient: (c) =>
       createPublicClient({
@@ -63,3 +77,54 @@ export function buildKernelAdapter(account: WalletAccount, chain: Chain): ZeroDe
 }
 
 export type { Address }
+
+// ---- session-key store (WalletStorage, per account) ---------------------------
+
+interface StoredSessionJson extends Omit<StoredSessionRecord, "policy"> {
+  policy: Omit<StoredSessionRecord["policy"], "spendingLimit"> & { spendingLimit: string }
+}
+
+function sessionsKey(accountAddress: Address): string {
+  return `kernel_sessions:${accountAddress.toLowerCase()}`
+}
+
+async function loadSessionRecords(accountAddress: Address): Promise<StoredSessionRecord[]> {
+  const raw = await new WalletStorage("local").get<StoredSessionJson[]>(
+    sessionsKey(accountAddress)
+  )
+  return (raw ?? []).map((r) => ({
+    ...r,
+    policy: { ...r.policy, spendingLimit: BigInt(r.policy.spendingLimit) }
+  }))
+}
+
+async function saveSessionRecords(
+  accountAddress: Address,
+  records: StoredSessionRecord[]
+): Promise<void> {
+  const json: StoredSessionJson[] = records.map((r) => ({
+    ...r,
+    policy: { ...r.policy, spendingLimit: r.policy.spendingLimit.toString() }
+  }))
+  await new WalletStorage("local").set(sessionsKey(accountAddress), json)
+}
+
+export function kernelSessionStore(accountAddress: Address): SessionStore {
+  return {
+    async save(record) {
+      const records = await loadSessionRecords(accountAddress)
+      records.push(record)
+      await saveSessionRecords(accountAddress, records)
+    },
+    async list() {
+      return loadSessionRecords(accountAddress)
+    },
+    async update(_addr, id, patch) {
+      const records = await loadSessionRecords(accountAddress)
+      const next = records.map((r) =>
+        r.id.toLowerCase() === id.toLowerCase() ? { ...r, ...patch } : r
+      )
+      await saveSessionRecords(accountAddress, next)
+    }
+  }
+}
