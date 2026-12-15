@@ -18,10 +18,17 @@ import {
   parseEventLogs,
   type Address,
   type Chain,
+  type PublicClient,
   type Hex
 } from "viem"
 
 import { getRpcUrlWithCustomSupport } from "~config/alchemy"
+
+export function getRotationValidatorAddress(): Address | null {
+  const raw = import.meta.env.WXT_ROTATION_VALIDATOR_ADDRESS as string | undefined
+  if (!raw || !/^0x[0-9a-fA-F]{40}$/.test(raw)) return null
+  return raw as Address
+}
 
 export function getGuardianValidatorAddress(): Address | null {
   const raw = import.meta.env.WXT_GUARDIAN_VALIDATOR_ADDRESS as string | undefined
@@ -270,12 +277,15 @@ export function encodeUpdateGuardiansCall(guardians: Address[], threshold: bigin
 export async function fetchGuardianState(
   validatorAddress: Address,
   account: Address,
-  chain: Chain
+  chain: Chain,
+  clientOverride?: PublicClient
 ): Promise<GuardianState> {
-  const rawClient = createPublicClient({
-    chain,
-    transport: http(getRpcUrlWithCustomSupport(chain))
-  })
+  const rawClient: PublicClient =
+    clientOverride ??
+    (createPublicClient({
+      chain,
+      transport: http(getRpcUrlWithCustomSupport(chain))
+    }) as unknown as PublicClient)
   // Deep viem generics over a multi-function ABI are brittle here; the
   // spike-proven pattern in this repo is to read via an untyped client.
   const client = rawClient as any

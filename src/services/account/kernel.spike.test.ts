@@ -354,55 +354,47 @@ describe.skipIf(process.env.KERNEL_SPIKE !== "1" || (!EXTERNAL_RPC && !hasAnvil(
         })
       ).rejects.toThrow()
 
-      // Revocation: the sudo owner uninstalls the permission validation.
-      // After this, session-signed ops must fail at validation.
-      const permissionVId = `0x02${permissionValidator.getIdentifier().slice(2)}${"00".repeat(16)}` as Hex
-      const uninstallData = encodeAbiParameters(parseAbiParameters("bytes[]"), [["0x", "0x"]])
-      const uninstallCall = encodeFunctionData({
-        abi: [
-          {
-            type: "function",
-            name: "uninstallValidation",
-            stateMutability: "payable",
-            inputs: [
-              { name: "vId", type: "bytes21" },
-              { name: "deinitData", type: "bytes" },
-              { name: "hookDeinitData", type: "bytes" }
-            ],
-            outputs: []
+      // Revocation via the adapter: registering the same session policy
+      // through ZeroDevKernelAdapter yields the identical permission id,
+      // and revokeSessionKey uninstalls the validation (sudo UserOp).
+      const sessionRecords: any[] = []
+      const sessionAdapter = new ZeroDevKernelAdapter({
+        accountAddress: account.address,
+        ownerAddress: owner.address,
+        chainId: sepolia.id,
+        getSigner: async () => owner as never,
+        makePublicClient: () => publicClient,
+        getFunderWalletClient: () => walletClient,
+        sessionStore: {
+          save: async (r: any) => {
+            sessionRecords.push(r)
+          },
+          list: async () => [...sessionRecords],
+          update: async (_a: any, id: string, patch: any) => {
+            const i = sessionRecords.findIndex((r) => r.id === id)
+            if (i >= 0) sessionRecords[i] = { ...sessionRecords[i], ...patch }
           }
-        ] as const,
-        functionName: "uninstallValidation",
-        args: [permissionVId, uninstallData, "0x"]
+        } as never
       })
-      {
-        const revokeOp = {
-          sender: account.address,
-          nonce: await publicClient.readContract({
-            address: entryPoint.address,
-            abi: entryPoint07Abi,
-            functionName: "getNonce",
-            args: [account.address, 0n]
-          }),
-          callData: await account.encodeCalls([{ to: account.address, data: uninstallCall }]),
-          callGasLimit: 800_000n,
-          verificationGasLimit: 1_500_000n,
-          preVerificationGas: 200_000n,
-          maxFeePerGas: 2_000_000_000n,
-          maxPriorityFeePerGas: 1_000_000_000n,
-          signature: "0x" as Hex
-        }
-        revokeOp.signature = await account.signUserOperation(revokeOp as any)
-        const revokeHash = await walletClient.writeContract({
-          address: entryPoint.address,
-          abi: entryPoint07Abi,
-          functionName: "handleOps",
-          args: [[toPackedUserOperation(revokeOp as any)], walletClient.account.address]
-        })
-        expect(
-          (await publicClient.waitForTransactionReceipt({ hash: revokeHash })).status
-        ).toBe("success")
-      }
+      const addedSession = await sessionAdapter.addSessionKey(
+        sepolia,
+        sessionKey.address,
+        {
+          validAfter: 0,
+          validUntil: 0,
+          spendingLimit: 1n,
+          spendingLimitPeriodSeconds: 0,
+          allowedTargets: [recipient],
+          allowedSelectors: [],
+          allowedChainIds: [sepolia.id]
+        },
+        { mode: "owner" }
+      )
+      expect(addedSession.id).toBe(permissionValidator.getIdentifier())
+      expect((await sessionAdapter.getSessionKeys(sepolia))[0]?.signer).toBe(sessionKey.address)
+      await sessionAdapter.revokeSessionKey(sepolia, addedSession.id, { mode: "owner" })
+      expect((await sessionAdapter.getSessionKeys(sepolia))[0]?.revokedAt).toBeTypeOf("number")
+
       const afterRevoke = await buildSessionOp(recipient)
       await expect(
         walletClient.writeContract({

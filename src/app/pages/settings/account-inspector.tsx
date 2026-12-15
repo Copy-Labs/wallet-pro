@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { PageBody, PageContainer, PageHeader, PageHeading } from "~components/PageContainer"
 import { GuardianCard } from "~components/wallet/guardian-card"
+import { SessionKeysCard } from "~components/wallet/session-keys-card"
 import { PasskeyCard } from "~components/wallet/passkey-card"
 import { getGasManagerConfig } from "~config/gasManager"
 import {
@@ -237,6 +238,7 @@ export function AccountInspectorPage() {
 
               <PasskeyCard />
               <GuardianCard />
+              <SessionKeysCard />
 
               {error && (
                 <Callout.Root color="red" size="1">

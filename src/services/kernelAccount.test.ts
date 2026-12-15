@@ -3,6 +3,22 @@
 import { describe, expect, it, vi } from "vitest"
 import { sepolia } from "viem/chains"
 
+const store = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))
+
+vi.mock("~utils/storageArea", () => ({
+  WalletStorage: class {
+    async get(key: string) {
+      return store.data[key]
+    }
+    async set(key: string, value: unknown) {
+      store.data[key] = value
+    }
+    async remove(key: string) {
+      delete store.data[key]
+    }
+  }
+}))
+
 vi.mock("~services/keyVault", () => ({
   // well-known Hardhat account #0 key (public test key)
   getDecryptedPrivateKey: async () =>

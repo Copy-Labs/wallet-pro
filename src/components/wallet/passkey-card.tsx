@@ -14,6 +14,8 @@ import {
   saveRegisteredPasskey,
   type RegisteredPasskey
 } from "~services/passkeyRegistration"
+import { buildKernelAdapter, isKernelAccount } from "~services/kernelAccount"
+import { useActiveAccount, useSelectedNetwork } from "~store/ui-store"
 import { logger } from "~utils/logger"
 
 /**
@@ -23,8 +25,12 @@ import { logger } from "~utils/logger"
  * Signing with the passkey is not wired into wallet flows yet.
  */
 export function PasskeyCard() {
+  const account = useActiveAccount()
+  const chain = useSelectedNetwork()
   const [registered, setRegistered] = useState<RegisteredPasskey | null>(null)
   const [waiting, setWaiting] = useState(false)
+  const [confirmingAdmin, setConfirmingAdmin] = useState(false)
+  const [rotating, setRotating] = useState(false)
   const cleanupRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -129,6 +135,50 @@ export function PasskeyCard() {
             Registration only for now — signing with this passkey is not yet
             wired into wallet flows.
           </Text>
+          {account && isKernelAccount(account) && (
+            <Flex direction="column" gap="2">
+              <Text size="2" color="amber">
+                Warning: setting this passkey as Kernel admin rotates the
+                root validator. The EOA owner will no longer be able to sign
+                for this account until passkey signing is wired — only
+                confirm if you understand this lock-out.
+              </Text>
+              <Flex>
+                <Button
+                  variant={confirmingAdmin ? "solid" : "soft"}
+                  color={confirmingAdmin ? "red" : undefined}
+                  size="1"
+                  disabled={rotating}
+                  onClick={async () => {
+                    if (!confirmingAdmin) {
+                      setConfirmingAdmin(true)
+                      return
+                    }
+                    setRotating(true)
+                    try {
+                      const adapter = buildKernelAdapter(account, chain)
+                      await adapter.addPasskey(chain, registered.authenticatorId, {
+                        mode: "owner"
+                      })
+                      toast.success("Passkey set as Kernel admin")
+                    } catch (error: any) {
+                      logger.error("Failed to set passkey as admin:", error)
+                      toast.error(error?.message ?? "Failed to rotate admin to passkey")
+                    } finally {
+                      setRotating(false)
+                      setConfirmingAdmin(false)
+                    }
+                  }}
+                >
+                  {rotating
+                    ? "Rotating…"
+                    : confirmingAdmin
+                      ? "Click again to confirm rotation"
+                      : "Set as Kernel admin"}
+                </Button>
+              </Flex>
+            </Flex>
+          )}
         </Flex>
       ) : (
         <Flex direction="column" gap="2">

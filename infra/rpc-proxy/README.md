@@ -54,7 +54,7 @@ Supported chains are listed in `NETWORKS` in `src/index.ts`.
 - Request/response bodies are never logged (they can contain signed payloads).
 - Requests from origins outside `ALLOWED_ORIGINS` are rejected with 403 (CORS is
   not the only defense).
-- Built-in rate limit: 120 requests/minute per IP, fixed window backed by the
+- Built-in rate limit: 1200 requests/minute per IP, fixed window backed by the
   Cache API (shared per data center). Tune `RATE_LIMIT_PER_MINUTE` in
   `src/index.ts`; a Durable Object or the Workers Rate Limiting binding would
   give a global limit.
