@@ -6,6 +6,7 @@ import { logger } from "~utils/logger"
 
 import { getAccountClient, getActiveAccount } from './wallet'
 import { getDecryptedPrivateKey } from './keyVault'
+import { buildKernelAdapter, isKernelAccount } from './kernelAccount'
 import { getSelectedNetwork } from '~/utils/storage'
 import { getChainById, defaultChain } from '~/config/chains'
 import { hashMessage, type Hex, encodeFunctionData } from 'viem'
@@ -59,6 +60,12 @@ export async function signPersonalMessage(
     // Validate chain object
     if (!chain || !chain.id) {
       throw new Error('Invalid chain configuration')
+    }
+
+    // Kernel accounts sign via ERC-1271 (adapter), not the EOA key directly
+    if (isKernelAccount(account)) {
+      const adapter = buildKernelAdapter(account, chain)
+      return adapter.signMessage(chain, message as never, { mode: 'owner' })
     }
 
     // Get account client
@@ -115,6 +122,11 @@ export async function signLegacy(
     const client = await getAccountClient(account.id, chain)
     logger.debug('[Signing] Account client created:', client.account.address)
 
+    if (isKernelAccount(account)) {
+      const adapter = buildKernelAdapter(account, chain)
+      return adapter.signMessage(chain, { raw: message } as never, { mode: 'owner' })
+    }
+
     // For eth_sign, the message is already hashed (or should be treated as raw data)
     // We'll sign it as-is
     logger.debug('[Signing] Signing raw message...')
@@ -157,6 +169,13 @@ export async function signTypedData(
     const { domain, types, primaryType, message } = parsedTypedData
     logger.debug('[Signing] Signing with:', { domain, primaryType })
 
+    if (isKernelAccount(account)) {
+      const kChainId = await getSelectedNetwork()
+      const kChain = (kChainId ? getChainById(kChainId) : null) || defaultChain
+      const adapter = buildKernelAdapter(account, kChain)
+      return adapter.signTypedData(kChain, parsedTypedData, { mode: 'owner' })
+    }
+
     // For EIP-712 with EIP-7702, use the underlying EOA private key directly
     // The smart account delegates to the EOA, but for typed data, we sign with EOA
     const eoaAccount = privateKeyToAccount(await getDecryptedPrivateKey(account.id))
@@ -191,6 +210,12 @@ export async function signTransaction(
     const account = await getActiveAccount()
     if (!account || account.address.toLowerCase() !== accountAddress.toLowerCase()) {
       throw new Error('Account not found or mismatch')
+    }
+
+    if (isKernelAccount(account)) {
+      throw new Error(
+        'signTransaction is not supported for Kernel smart accounts; use eth_sendTransaction'
+      )
     }
 
     // Get account client
@@ -281,6 +306,20 @@ export async function sendTransaction(
     })
 
     logger.debug('[Signing] Sending transaction...')
+
+    if (isKernelAccount(account)) {
+      if (!tx.to) {
+        throw new Error('Contract creation is not supported for Kernel smart accounts yet')
+      }
+      const adapter = buildKernelAdapter(account, chain)
+      const userOpHash = await adapter.sendUserOperation(
+        chain,
+        { calls: [{ to: tx.to, value: tx.value, data: (tx.data as Hex) || '0x' }] },
+        { mode: 'owner' }
+      )
+      const receipt = await adapter.waitForUserOperation(chain, userOpHash)
+      return receipt.transactionHash ?? userOpHash
+    }
 
     let txHash: string
 

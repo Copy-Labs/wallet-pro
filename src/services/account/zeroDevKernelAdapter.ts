@@ -94,7 +94,7 @@ export interface KernelAdapterDeps {
   /** Public client factory (defaults to an HTTP transport). */
   makePublicClient?: (chain: Chain) => PublicClient
   /** Funder wallet used for direct EntryPoint submission (spike pattern). */
-  getFunderWalletClient?: (chain: Chain) => WalletClient
+  getFunderWalletClient?: (chain: Chain) => WalletClient | Promise<WalletClient>
   /** Test seam: kernel account factory (defaults to the ZeroDev SDK). */
   createKernelAccountFn?: (client: any, opts: any) => Promise<any>
   /** Optional deployed GuardianRecoveryValidator for config reads. */
@@ -234,7 +234,7 @@ export class ZeroDevKernelAdapter implements AccountAdapter {
     const descriptor = await this.describe(chain)
     if (descriptor.deployed) return descriptor
 
-    const funder = this.deps.getFunderWalletClient?.(chain)
+    const funder = await this.deps.getFunderWalletClient?.(chain)
     if (!funder) {
       throw new AccountAdapterError(
         "bundler-error",
@@ -406,7 +406,7 @@ export class ZeroDevKernelAdapter implements AccountAdapter {
     options: SignOptions
   ): Promise<Hex> {
     assertOwnerMode(options)
-    const funder = this.deps.getFunderWalletClient?.(chain)
+    const funder = await this.deps.getFunderWalletClient?.(chain)
     if (!funder) {
       throw new AccountAdapterError(
         "bundler-error",

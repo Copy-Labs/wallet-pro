@@ -29,6 +29,7 @@ export function CreateAccountDialog({
   onOpenChange
 }: CreateAccountDialogProps) {
   const [newAccountName, setNewAccountName] = useState("")
+  const [accountKind, setAccountKind] = useState<"smart" | "kernel">("smart")
   const [isCreating, setIsCreating] = useState(false)
 
   const handleCreateAccount = async () => {
@@ -43,8 +44,16 @@ export function CreateAccountDialog({
         onOpenChange?.(false)
       } else {
         // Self-contained mode - handle everything internally
-        const { createSmartAccount } = await import("~/services/wallet")
-        const account = await createSmartAccount(newAccountName)
+        const account =
+          accountKind === "kernel"
+            ? await (async () => {
+                const { createKernelAccount } = await import("~/services/wallet")
+                return createKernelAccount(newAccountName)
+              })()
+            : await (async () => {
+                const { createSmartAccount } = await import("~/services/wallet")
+                return createSmartAccount(newAccountName)
+              })()
 
         // Success feedback
         toast.success(`${account.name} created successfully!`);
@@ -92,6 +101,32 @@ export function CreateAccountDialog({
           {description}
         </Dialog.Description>}
         <div className="grid gap-4 py-4">
+          <div className="grid gap-2">
+            <Label>Account Type</Label>
+            <Flex gap="2">
+              <Button
+                type="button"
+                variant={accountKind === "smart" ? "solid" : "soft"}
+                onClick={() => setAccountKind("smart")}
+              >
+                Smart account
+              </Button>
+              <Button
+                type="button"
+                variant={accountKind === "kernel" ? "solid" : "soft"}
+                onClick={() => setAccountKind("kernel")}
+              >
+                Kernel account
+              </Button>
+            </Flex>
+            {accountKind === "kernel" && (
+              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+                Kernel v3 smart account on the selected network. After creation,
+                fund the owner address shown in Account Inspector with testnet
+                ETH for gas.
+              </span>
+            )}
+          </div>
           <div className="grid gap-2">
             <Label htmlFor="name">Account Name</Label>
             {/*<Input
