@@ -5,6 +5,8 @@ import { CheckCircle, Clock, Copy, RefreshCw, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 import { PageBody, PageContainer, PageHeader, PageHeading } from "~components/PageContainer"
+import { GuardianCard } from "~components/wallet/guardian-card"
+import { PasskeyCard } from "~components/wallet/passkey-card"
 import { getGasManagerConfig } from "~config/gasManager"
 import {
   inspectAccount,
@@ -224,6 +226,9 @@ export function AccountInspectorPage() {
                   </Flex>
                 )}
               </Card>
+
+              <PasskeyCard />
+              <GuardianCard />
 
               {error && (
                 <Callout.Root color="red" size="1">

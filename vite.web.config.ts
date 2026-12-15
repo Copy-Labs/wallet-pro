@@ -36,7 +36,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         landing: path.resolve(__dirname, "web/index.html"),
-        app: path.resolve(__dirname, "web/app.html")
+        app: path.resolve(__dirname, "web/app.html"),
+        passkey: path.resolve(__dirname, "web/passkey.html")
       }
     }
   }
