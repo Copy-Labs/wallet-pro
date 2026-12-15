@@ -47,6 +47,7 @@ export interface GuardianApproval {
 }
 
 export type SignOptions =
+  | { mode: "owner" }
   | { mode: "session" }
   | { mode: "passkey"; assertion: PasskeyAssertion }
   | { mode: "guardian"; approval: GuardianApproval }

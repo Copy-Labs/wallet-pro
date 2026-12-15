@@ -42,6 +42,8 @@ import { sepolia } from "viem/chains"
 import { createKernelAccount } from "@zerodev/sdk"
 import { getEntryPoint, KERNEL_V3_3 } from "@zerodev/sdk/constants"
 import { signerToEcdsaValidator } from "@zerodev/ecdsa-validator"
+
+import { ZeroDevKernelAdapter } from "./zeroDevKernelAdapter"
 import {
   deserializePermissionAccount,
   serializePermissionAccount,
@@ -410,6 +412,44 @@ describe.skipIf(process.env.KERNEL_SPIKE !== "1" || (!EXTERNAL_RPC && !hasAnvil(
           args: [[toPackedUserOperation(afterRevoke as any)], walletClient.account.address]
         })
       ).rejects.toThrow()
+
+      // ---- ZeroDevKernelAdapter (step 1) ----------------------------------
+      const kernelAdapter = new ZeroDevKernelAdapter({
+        accountAddress: account.address,
+        ownerAddress: owner.address,
+        chainId: sepolia.id,
+        getSigner: async () => owner as never,
+        makePublicClient: () => publicClient,
+        getFunderWalletClient: () => walletClient
+      })
+      expect(await kernelAdapter.predictAddress(sepolia, { admins: [] })).toBe(account.address)
+      const adapterValidators = await kernelAdapter.getValidators(sepolia)
+      expect(adapterValidators[0]?.kind).toBe("ecdsa")
+      expect(adapterValidators[0]?.signer.toLowerCase()).toBe(owner.address.toLowerCase())
+
+      const adapterSig = await kernelAdapter.signMessage(sepolia, "adapter spike", {
+        mode: "owner"
+      })
+      expect(
+        await publicClient.verifyMessage({
+          address: account.address,
+          message: "adapter spike",
+          signature: adapterSig
+        })
+      ).toBe(true)
+
+      const adapterRecipient = "0x000000000000000000000000000000000000cAfE" as const
+      const adapterBalanceBefore = await publicClient.getBalance({ address: adapterRecipient })
+      const adapterOpHash = await kernelAdapter.sendUserOperation(
+        sepolia,
+        { calls: [{ to: adapterRecipient, value: 1n, data: "0x" }] },
+        { mode: "owner" }
+      )
+      const adapterReceipt = await kernelAdapter.waitForUserOperation(sepolia, adapterOpHash)
+      expect(adapterReceipt.success).toBe(true)
+      expect(
+        (await publicClient.getBalance({ address: adapterRecipient })) - adapterBalanceBefore
+      ).toBe(1n)
 
     },
     420_000
