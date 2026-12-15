@@ -79,10 +79,12 @@ jobs:
 
       - name: Guardian recovery spike (anvil fork)
         run: |
-          # Fork via the project's RPC proxy (key stays server-side): public
-          # RPCs rate-limit lazy state fetches from CI runners and made early
-          # spike calls fail intermittently.
-          anvil --fork-url https://walletpro-rpc-proxy.walletpro.workers.dev/alchemy/11155111 --port 18598 --silent &
+          # NOTE: fork endpoint choice matters - both public RPCs and the
+          # project proxy rate-limit lazy state fetches from shared CI egress
+          # IPs. The spike retries internally; the step retry below covers
+          # most windows. (Proxy limit raise to 1200/min is in code, pending
+          # redeploy with wrangler login - see infra/rpc-proxy/README.md.)
+          anvil --fork-url https://ethereum-sepolia-rpc.publicnode.com --port 18598 --silent &
           for i in $(seq 1 60); do cast block-number --rpc-url http://127.0.0.1:18598 >/dev/null 2>&1 && break; sleep 2; done
           for addr in 0x0000000071727De22E5E9d8BAf0edAc6f37da032 0x2577507b78c2008Ff367261CB6285d44ba5eF2E9 0xd6CEDDe84be40893d153Be9d467CD6aD37875b28 0x845adb2c711129d4f3966735ed98a9f09fc4ce57; do for try in 1 2 3 4 5; do cast code $addr --rpc-url http://127.0.0.1:18598 >/dev/null 2>&1 && break; sleep 3; done; done
           SPIKE_RPC_URL=http://127.0.0.1:18598 pnpm test:spike:guardian || SPIKE_RPC_URL=http://127.0.0.1:18598 pnpm test:spike:guardian

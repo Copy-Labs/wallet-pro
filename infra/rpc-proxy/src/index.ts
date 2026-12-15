@@ -95,7 +95,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   }
 }
 
-const RATE_LIMIT_PER_MINUTE = 120
+const RATE_LIMIT_PER_MINUTE = 1200
 
 /**
  * Per-IP fixed-window limiter backed by the Cache API. The cache is shared by
