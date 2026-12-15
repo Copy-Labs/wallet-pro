@@ -40,6 +40,11 @@ The matrix is a claim to verify during the Kernel spike, not a promise. `support
 5. **Separate approval.** Every state-changing method is a distinct, user-approvable action; nothing batches an admin change with a transfer.
 6. **Errors are typed.** `AccountAdapterError` with a code the UI can translate.
 
+## Implementation status
+
+- `ZeroDevKernelAdapter` (`src/services/account/zeroDevKernelAdapter.ts`) implements step 1: lifecycle (deterministic predict via address-only signer, deploy via factory), `getValidators` (root validator + ECDSA owner read), owner-mode `signMessage`/`signTypedData`/`sendUserOperation` (direct EntryPoint submission via an injected funder wallet - the spike pattern; bundler/paymaster injection comes later), `getGuardianConfig` reads when a validator is configured, and `waitForUserOperation`. Session-key / passkey-admin / guardian-management methods throw typed `unsupported` errors until the follow-up wiring steps; `capabilities()` honestly reports only `multiChain` until then. `SignOptions` gained an explicit `{ mode: "owner" }` for the ECDSA sudo path.
+- Proven end-to-end in the kernel spike: adapter prediction matches the spike account, ERC-1271 signing validates, and an adapter-sent UserOp executes.
+
 ## Testing strategy
 
 - A `MockAccountAdapter` (in-memory) for UI and policy tests is planned; it does not exist yet — today only the interface in `accountAdapter.ts` is implemented.
