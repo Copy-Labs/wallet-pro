@@ -6,7 +6,9 @@ import { toast } from "sonner"
 import { keccak256, toHex, type Hex } from "viem"
 
 import {
+  buildApproveTypedData,
   buildCancelTypedData,
+  buildPauseTypedData,
   buildProposeTypedData,
   encodeApproveCall,
   encodeCancelCall,
@@ -56,6 +58,7 @@ export function GuardianCard() {
   const [prepared, setPrepared] = useState<{ salt: Hex; typed: string } | null>(null)
   const [actionProposalId, setActionProposalId] = useState("")
   const [actionSig, setActionSig] = useState("")
+  const [actionTyped, setActionTyped] = useState("")
   const [guardiansInput, setGuardiansInput] = useState("")
   const [thresholdInput, setThresholdInput] = useState("2")
   const [timelockHoursInput, setTimelockHoursInput] = useState("48")
@@ -344,11 +347,59 @@ export function GuardianCard() {
               <Text weight="bold" size="2">Proposals</Text>
               {state.proposals.map((p) => (
                 <Flex key={p.id} align="center" justify="between" gap="2">
-                  <Text size="2">
-                    {short(p.newOwner)} · {p.approvals}/{String(state.threshold)} approvals
-                  </Text>
+                  <Flex direction="column" gap="1">
+                    <Text size="2">
+                      {short(p.newOwner)} · {p.approvals}/{String(state.threshold)} approvals
+                    </Text>
+                    <Text size="1" color="gray" title={p.id}>
+                      id: {short(p.id)}
+                    </Text>
+                  </Flex>
                   <Flex align="center" gap="2">
                     {statusBadge(p)}
+                    {!p.executed && !p.cancelled && (
+                      <>
+                        <Button
+                          variant="soft"
+                          size="1"
+                          onClick={() => {
+                            setActionProposalId(p.id)
+                            setActionTyped(
+                              JSON.stringify(
+                                {
+                                  domain: guardianDomain(validatorAddress, chain.id),
+                                  ...buildApproveTypedData(account!.address as Hex, p.id)
+                                },
+                                null,
+                                2
+                              )
+                            )
+                          }}
+                        >
+                          Approve payload
+                        </Button>
+                        <Button
+                          variant="soft"
+                          color="amber"
+                          size="1"
+                          onClick={() => {
+                            setActionProposalId(p.id)
+                            setActionTyped(
+                              JSON.stringify(
+                                {
+                                  domain: guardianDomain(validatorAddress, chain.id),
+                                  ...buildPauseTypedData(account!.address as Hex, p.id)
+                                },
+                                null,
+                                2
+                              )
+                            )
+                          }}
+                        >
+                          Pause payload
+                        </Button>
+                      </>
+                    )}
                     {isAdmin && !p.executed && !p.cancelled && (
                       <Button
                         variant="soft"
@@ -406,6 +457,14 @@ export function GuardianCard() {
 
           <Flex direction="column" gap="2">
             <Text weight="bold" size="2">Approve / pause by signature</Text>
+            {actionTyped && (
+              <>
+                <Text size="1" color="gray">
+                  Ask a guardian to sign this payload, then paste the signature:
+                </Text>
+                <textarea readOnly rows={7} value={actionTyped} style={{ width: "100%", fontSize: 11 }} />
+              </>
+            )}
             <TextField.Root
               placeholder="Proposal id (0x...)"
               value={actionProposalId}
