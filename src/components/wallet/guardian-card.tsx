@@ -233,7 +233,9 @@ export function GuardianCard() {
   }
 
   const isAdmin =
-    state?.installed && account?.address.toLowerCase() === state.admin?.toLowerCase()
+    state?.installed &&
+    (account?.address.toLowerCase() === state.admin?.toLowerCase() ||
+      account?.kernelOwnerAddress?.toLowerCase() === state.admin?.toLowerCase())
 
   return (
     <Card variant="surface" className="p-4">
